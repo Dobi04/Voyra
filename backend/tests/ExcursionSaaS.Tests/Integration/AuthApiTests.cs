@@ -31,7 +31,7 @@ public class AuthApiTests(ApiFactory api)
         Assert.Equal(HttpStatusCode.Unauthorized,
             (await client.PostAsJsonAsync("/api/Auth/login", new { username = name, password = "password1" })).StatusCode);
 
-        var code = Regex.Match(api.Email.LastBody[$"{name}@example.test"], "<b>([0-9]{6})</b>").Groups[1].Value;
+        var code = Regex.Match(api.Email.LastBody[$"{name}@example.test"], ">([0-9]{6})</strong>").Groups[1].Value;
         var verified = await client.PostAsJsonAsync("/api/Auth/verify-email", new { email = $"{name}@example.test", code });
         verified.EnsureSuccessStatusCode();
         Assert.Equal("User", await CurrentRole(client));

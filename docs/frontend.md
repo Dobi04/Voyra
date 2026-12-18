@@ -1,0 +1,46 @@
+# Frontend
+
+Code: `frontend/src`. The visual design rules are in `copilot-instructions.md`.
+
+## Structure
+
+`App.tsx` defines the routes. `MainLayout` renders the header, sidebar and authentication dialog, and
+passes `theme` and `openAuth` to pages through the router's outlet context.
+
+| Route | Access |
+| --- | --- |
+| `/`, `/organisations`, `/organisations/:id` | Everyone |
+| `/organisations/:id/workspace`, `/joined-organisations`, `/payments` | Signed in |
+| `/my-organisations` | Owner, Admin |
+| `/admin` | Admin |
+
+`ProtectedRoute.tsx` enforces access and `navigation.ts` decides which links are shown. Change
+them together. They only improve the interface: the API enforces permissions.
+
+## Authentication state
+
+The session is an `HttpOnly` cookie that scripts cannot read. `localStorage` holds only `username`
+and `role`, for display.
+
+1. On load, `App.tsx` calls `/api/Auth/me` and corrects `localStorage`, for example after expiry.
+2. Any 401 response clears the stored values, in `api/client.ts`.
+3. Code that changes the values dispatches `auth:changed`, and `useAuth` then refreshes. The
+   browser's `storage` event keeps other tabs in sync.
+
+An API endpoint should therefore return 403, not 401, when a signed-in user lacks permission.
+
+## Loading data
+
+- `usePagedQuery` is for lists paged by the API. It debounces filters by 300 ms and ignores responses
+  that arrive after a newer request. Pass a stable `loader`, or it will reload on every render.
+- `useClientPagedList` is for complete lists that are paged in the browser.
+
+## Development proxy
+
+Vite forwards `/api` to `https://localhost:7084`, so the browser sees one origin and the `Strict`
+cookie works. Leave `VITE_API_BASE_URL` empty locally.
+
+## Themes
+
+`useTheme` starts with the system preference and then remembers the user's choice. Brand colours are
+Tailwind tokens in `index.css`, and shared light and dark classes are in `lib/themeClasses.ts`.

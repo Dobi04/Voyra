@@ -63,29 +63,30 @@ cp .env.example .env
 docker compose up -d --build mysql-master
 ```
 
-Port 3306 must be free. If MySQL already runs on your machine, either stop it or skip
-Docker and use that server.
+The first start creates `excursion_db` and the `app` user, which has access to that database only.
+Wait until `docker compose ps` shows `healthy`.
 
-### 2. Create the application's database user
+- **Port already in use?** If MySQL already runs on your machine, set another `MYSQL_PORT` in `.env`,
+  for example `3316`, and use the same port in the connection string in step 3.
+- The ports accept connections from this computer only. `MYSQL_BIND_ADDRESS` changes that.
+- The users and passwords are created only with an empty data volume. Changing them in `.env` later does
+  not change an existing database.
 
-Docker does not create the `app` user. Open a MySQL shell as root:
+### 2. Only without Docker: create the database and user
 
-```sh
-docker exec -it project_master mysql -uroot -p
-```
-
-Then run this with your own password:
+Skip this step if you use Docker. On your own MySQL 8 server, run this as root, with your own password:
 
 ```sql
 CREATE DATABASE IF NOT EXISTS excursion_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE USER IF NOT EXISTS 'app'@'%' IDENTIFIED BY 'your-app-password';
-GRANT ALL PRIVILEGES ON excursion_db.* TO 'app'@'%';
+GRANT ALL PRIVILEGES ON `excursion\_db`.* TO 'app'@'%';
 ```
 
 ### 3. Configure the backend
 
 The backend does **not** read the root `.env` file. For local development, create
-`backend/src/ExcursionSaaS.API/appsettings.Development.json`. Git ignores this file.
+`backend/src/ExcursionSaaS.API/appsettings.Development.json`. Git ignores this file. With Docker, the port
+and password must match `MYSQL_PORT` and `MYSQL_APP_PASSWORD` in `.env`.
 
 ```json
 {
@@ -116,6 +117,7 @@ You can generate a JWT key with `openssl rand -base64 48`. To get a ready-made a
 
 ```sh
 cd backend
+dotnet restore
 dotnet dev-certs https --trust
 dotnet ef database update --project src/ExcursionSaaS.Infrastructure --startup-project src/ExcursionSaaS.API
 dotnet run --project src/ExcursionSaaS.API --launch-profile https
@@ -172,7 +174,9 @@ export ROOT_PASS='...' REPL_USER='repl' REPL_PASS='...'
 sh docker/setup-replication.sh
 ```
 
-`ROOT_PASS` must match `MYSQL_ROOT_PASSWORD` in `.env`.
+The script asks you to type the database name before it deletes anything. `--yes` skips the question.
+`ROOT_PASS`, `REPL_USER` and `REPL_PASS` must match `.env`, where `ROOT_PASS` equals `MYSQL_ROOT_PASSWORD`.
+If you changed the ports, also export `MYSQL_PORT`, `MYSQL_REPLICA1_PORT` and `MYSQL_REPLICA2_PORT`.
 
 ## API overview
 

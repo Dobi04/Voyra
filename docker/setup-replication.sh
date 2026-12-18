@@ -1,14 +1,23 @@
 #!/bin/sh
+# Connects the replicas to the source. DROPS excursion_db on all three servers.
+# Usage: setup-replication.sh [--yes]   (--yes skips the confirmation)
 
 set -eu
+
+ASSUME_YES=no
+case "${1:-}" in
+  "") ;;
+  --yes) ASSUME_YES=yes ;;
+  *) echo "Usage: $0 [--yes]" >&2; exit 2 ;;
+esac
 
 ROOT_PASS=${ROOT_PASS:?Set ROOT_PASS in the environment}
 REPL_USER=${REPL_USER:?Set REPL_USER in the environment}
 REPL_PASS=${REPL_PASS:?Set REPL_PASS in the environment}
 MYSQL_HOST=${MYSQL_HOST:-127.0.0.1}
-MASTER_PORT=${MASTER_PORT:-3306}
-SLAVE1_PORT=${SLAVE1_PORT:-3307}
-SLAVE2_PORT=${SLAVE2_PORT:-3308}
+MASTER_PORT=${MASTER_PORT:-${MYSQL_PORT:-3306}}
+SLAVE1_PORT=${SLAVE1_PORT:-${MYSQL_REPLICA1_PORT:-3307}}
+SLAVE2_PORT=${SLAVE2_PORT:-${MYSQL_REPLICA2_PORT:-3308}}
 SOURCE_HOST=${SOURCE_HOST:-mysql-master}
 
 # Promenjeno ime baze za novi SaaS
@@ -23,6 +32,18 @@ SCHEMA_FILE="/tmp/project_schema.sql"
 echo "========================================================"
 echo "  ExcursionSaaS -- MySQL Replication Setup"
 echo "========================================================"
+
+if [ "$ASSUME_YES" != yes ]; then
+  echo "WARNING: this permanently deletes the database '${DB_NAME}' on:"
+  echo "  ${MYSQL_HOST}:${MASTER_PORT}, ${MYSQL_HOST}:${SLAVE1_PORT}, ${MYSQL_HOST}:${SLAVE2_PORT}"
+  printf "Type the database name to continue: "
+  ANSWER=""
+  read -r ANSWER || true
+  if [ "$ANSWER" != "$DB_NAME" ]; then
+    echo "Cancelled. Nothing was changed."
+    exit 1
+  fi
+fi
 
 # 1. Provera dostupnosti nodova
 wait_mysql() {

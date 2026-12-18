@@ -40,10 +40,24 @@ The migration files have English names, but the identifiers in their `[Migration
 are still the original Serbian ones. This is intentional: databases record those identifiers in
 `__EFMigrationsHistory`, so changing them would make EF Core run the migrations again.
 
+## Local Docker setup
+
+On the first start with an empty volume, `docker/master/init.sh` creates the application user and the
+replication user. The application user can reach only its own database, so a mistake in the API cannot
+affect others. In `GRANT`, `_` is a wildcard, so the script escapes it in the database name.
+
+Ports are published on `127.0.0.1` by default, because a development database should not be reachable from
+the local network. The health check uses TCP: the temporary server that runs `init.sh` listens only on a
+socket, so `healthy` means that the users exist.
+
 ## Replication
 
 `docker-compose.yml` defines one source and two read-only replicas with binary-log replication.
 `docker/setup-replication.sh` connects them and **drops `excursion_db` on all three servers** first.
+The replicas become read-only at the end of their first start (`init.sql`), not in `my.cnf`, because the
+MySQL image must still create the root user.
+
+The script asks for the database name before deleting anything; without an answer, it stops. `--yes` is for automation.
 
 The API has a single connection string and sends every query to the source. The replicas do not
 speed up reads or provide automatic failover, and they are not a backup: a deletion is replicated too.

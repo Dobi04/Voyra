@@ -35,6 +35,21 @@ The API puts a JWT in the `authToken` cookie, which is `HttpOnly`, `Secure` and
   the user signs in again.
 - `GET /api/Auth/me` returns the current username and role. The frontend calls it at startup.
 
+## Changing roles
+
+`POST /api/Auth/change-role` lets users switch their own account between `User` and `Owner`, and issues
+a new token. Nobody can assign `Admin` to themselves, and administrators cannot change their own role,
+which prevents accidentally losing the last one.
+
+No endpoint creates administrators. In development, use the [seed accounts](testing.md). In production,
+register normally, then set the role directly in the database:
+
+```sql
+UPDATE `User` SET `Role` = 'Admin' WHERE `Username` = 'your-username';
+```
+
+Sign in again afterwards. Manual SQL is not recorded in the audit log.
+
 ## Not revealing accounts
 
 - Registration and resend return the same message whether or not the account exists.

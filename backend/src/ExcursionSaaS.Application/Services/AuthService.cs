@@ -158,6 +158,12 @@ public class AuthService : IAuthServices
         if (!Enum.TryParse<Roles>(role, ignoreCase: true, out var parsedRole) || !Enum.IsDefined(parsedRole))
             throw new InvalidOperationException("invalid role value, this role does not exist");
 
+        // Users may only switch between the non-privileged roles. Admin is never self-assigned.
+        if (!IsSelfAssignable(parsedRole))
+            throw new InvalidOperationException("This role cannot be self-assigned.");
+        if (!IsSelfAssignable(user.Role))
+            throw new InvalidOperationException("Administrators cannot change their own role.");
+
         user.Role = parsedRole;
         await _userRepository.SaveChangesAsync();
 
@@ -168,6 +174,8 @@ public class AuthService : IAuthServices
             Role = user.Role.ToString()
         };
     }
+
+    private static bool IsSelfAssignable(Roles role) => role is Roles.User or Roles.Owner;
     #endregion
 
     #region Email Verification

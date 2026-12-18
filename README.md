@@ -35,6 +35,7 @@ backend/
   src/ExcursionSaaS.Application     DTOs, interfaces, business logic
   src/ExcursionSaaS.Domain          Entities and enums
   src/ExcursionSaaS.Infrastructure  EF Core, repositories, JWT, email, file storage
+  tests/ExcursionSaaS.Tests         Unit and integration tests
 frontend/src/                       React application
 docs/                               How each feature works, and why
 docker/                             MySQL images and the replication script
@@ -108,7 +109,8 @@ The backend does **not** read the root `.env` file. For local development, creat
 }
 ```
 
-You can generate a JWT key with `openssl rand -base64 48`.
+You can generate a JWT key with `openssl rand -base64 48`. To get a ready-made account for each role, see
+[Test accounts](docs/testing.md#test-accounts).
 
 ### 4. Apply migrations and run the API
 
@@ -151,6 +153,7 @@ In environment variables, replace `:` with `__`, for example `Jwt__Key`.
 | `Cors:AllowedOrigins:0`, `:1`, ... | In production | Defaults to `http://localhost:5173` |
 | `Uploads:Path` | No | Defaults to `uploads/` in the API folder |
 | `ForwardedHeaders:KnownProxies:0`, `ForwardedHeaders:KnownNetworks:0` | Behind a proxy | Only listed proxies are trusted for client IP addresses |
+| `Seed:Enabled`, `Seed:Password` | No | Create test accounts; work only in `Development` |
 | `VITE_API_BASE_URL` (frontend) | No | Set at build time when the API is on another origin |
 
 ## Optional: MySQL replication
@@ -190,14 +193,17 @@ per IP address: 10 per minute for most authentication routes and 100 for the res
 
 ## Checks
 
-There are no automated tests yet. Before opening a pull request, run:
+Before opening a pull request, run:
 
 ```sh
-dotnet build backend/ExcursionSaaS.slnx
+dotnet test backend/ExcursionSaaS.slnx
 cd frontend
+npm test
 npm run lint
 npm run build
 ```
+
+Integration tests need a MySQL server. See [Testing](docs/testing.md).
 
 ## Branches and contributing
 

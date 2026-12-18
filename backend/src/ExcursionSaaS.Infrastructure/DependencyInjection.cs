@@ -43,6 +43,8 @@ namespace ExcursionSaaS.Infrastructure
 
             services.AddScoped<ILogoStorage, LocalLogoStorage>();
 
+            services.AddScoped<DevelopmentDataSeeder>();
+
             return services;
         }
         #endregion

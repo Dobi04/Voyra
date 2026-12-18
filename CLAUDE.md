@@ -13,6 +13,8 @@ Run from the repository root:
 
 ```sh
 dotnet build backend/ExcursionSaaS.slnx
+dotnet test backend/ExcursionSaaS.slnx      # integration tests need VOYRA_TEST_MYSQL
+npm --prefix frontend test                  # Vitest
 dotnet run --project backend/src/ExcursionSaaS.API --launch-profile https   # https://localhost:7084
 npm --prefix frontend ci
 npm --prefix frontend run dev      # http://localhost:5173, proxies /api to port 7084
@@ -23,8 +25,9 @@ npm --prefix frontend run build    # type-check and bundle
 dotnet ef migrations add <Name> --project backend/src/ExcursionSaaS.Infrastructure --startup-project backend/src/ExcursionSaaS.API
 ```
 
-There is no test project. Build both parts and lint the frontend before every commit, and say
-plainly what was not tested.
+Before every commit, run both test suites and the frontend lint and build. Integration tests are skipped
+without `VOYRA_TEST_MYSQL` (see `docs/testing.md`): report that instead of calling them passed. Add tests
+with every behaviour change, and for permissions always test who is refused.
 
 ## Backend
 
@@ -52,6 +55,7 @@ interfaces in `Application/Interfaces`. Controllers never use `AppDbContext` or 
 - The JWT lives in the `HttpOnly` cookie `authToken`. Never return it in a response body or
   store it in `localStorage`, which holds only `username` and `role` for display.
 - Frontend route guards are for convenience. Every permission must be enforced by the API.
+- `Admin` is never self-assigned. Seed accounts must stay limited to the `Development` environment.
 - Every controller needs a rate-limiting policy: `auth` (10/min) or `api` (100/min).
 - Registration and resend responses are deliberately identical whether or not an account
   exists. Login verifies a dummy hash for the same reason. Keep both behaviours.

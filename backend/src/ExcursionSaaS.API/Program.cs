@@ -3,6 +3,7 @@ using ExcursionSaaS.API.Services;
 using ExcursionSaaS.Application;
 using ExcursionSaaS.Application.Interfaces;
 using ExcursionSaaS.Infrastructure;
+using ExcursionSaaS.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.FileProviders;
@@ -176,6 +177,14 @@ if (forwardedHeadersEnabled)
     app.UseForwardedHeaders();
 
 app.UseExceptionHandler();
+
+// Test accounts must never exist outside local development.
+if (app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("Seed:Enabled"))
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    await scope.ServiceProvider.GetRequiredService<DevelopmentDataSeeder>()
+        .SeedAsync(app.Configuration["Seed:Password"]);
+}
 
 if (app.Environment.IsDevelopment())
 {

@@ -82,6 +82,8 @@ disagrees with this file or the code, it is out of date: for example, on the tok
 - Branch from `development` as `feature/*`, `fix/*`, `docs/*` or `chore/*`, and open the pull
   request into `development`. Only releases go from `development` to `master`.
 - Keep one topic per branch. Use Conventional Commits: `fix(backend): ...`.
+- Never commit unless the user explicitly asks for it. The same goes for pushing and opening pull requests.
+  Leave finished work uncommitted and summarise it for review. Approval covers only the work it was given for.
 - Do not merge pull requests, force-push or rewrite history unless asked.
 - The repository is public. Do not describe an unfixed vulnerability in an issue, pull request
   or commit; report it to the maintainer privately.

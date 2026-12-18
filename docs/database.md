@@ -54,7 +54,10 @@ socket, so `healthy` means that the users exist.
 
 `docker-compose.yml` defines one source and two read-only replicas with binary-log replication.
 `docker/setup-replication.sh` connects them and **drops `excursion_db` on all three servers** first.
-It asks for the database name before deleting anything; without an answer, it stops. `--yes` is for automation.
+The replicas become read-only at the end of their first start (`init.sql`), not in `my.cnf`, because the
+MySQL image must still create the root user.
+
+The script asks for the database name before deleting anything; without an answer, it stops. `--yes` is for automation.
 
 The API has a single connection string and sends every query to the source. The replicas do not
 speed up reads or provide automatic failover, and they are not a backup: a deletion is replicated too.

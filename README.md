@@ -117,6 +117,7 @@ You can generate a JWT key with `openssl rand -base64 48`. To get a ready-made a
 
 ```sh
 cd backend
+dotnet restore
 dotnet dev-certs https --trust
 dotnet ef database update --project src/ExcursionSaaS.Infrastructure --startup-project src/ExcursionSaaS.API
 dotnet run --project src/ExcursionSaaS.API --launch-profile https

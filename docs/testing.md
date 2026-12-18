@@ -57,6 +57,12 @@ interrupted run can leave its database behind, which is safe to delete.
 
 Emails are captured in memory and never sent.
 
+### Continuous integration
+
+`.github/workflows/ci.yml` runs on pull requests to `development` and `master`, and after each merge. The
+`Backend` job builds and tests with its own MySQL server, and fails if any test is skipped. The
+`Frontend` job lints, tests and builds.
+
 ### Not covered
 
 Sending through a real SMTP server, the Docker and replication scripts, the appearance of pages, and

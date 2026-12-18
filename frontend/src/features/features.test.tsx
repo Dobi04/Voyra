@@ -1,0 +1,86 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { apiClient } from '../api/client';
+import { apiError } from '../test/utils';
+import AuthModal from './auth/AuthModal';
+import CreateOrganisationModal from './organisations/CreateOrganisationModal';
+
+describe('AuthModal', () => {
+  const renderModal = (mode: 'signin' | 'login') => {
+    const onAuthSuccess = vi.fn();
+    render(<AuthModal isOpen mode={mode} isDark={false} onClose={vi.fn()} onModeChange={vi.fn()} onAuthSuccess={onAuthSuccess} />);
+    return onAuthSuccess;
+  };
+  const submit = (name: string) => userEvent.click(screen.getAllByRole('button', { name }).at(-1)!);
+
+  it('logs in and stores only display data', async () => {
+    vi.spyOn(apiClient, 'post').mockResolvedValue({ data: { username: 'ana', role: 'Owner', token: 'secret' } });
+    const onAuthSuccess = renderModal('login');
+
+    await userEvent.type(screen.getByLabelText('Username'), 'ana');
+    await userEvent.type(screen.getByLabelText('Password'), 'password1');
+    await submit('Log in');
+
+    await waitFor(() => expect(onAuthSuccess).toHaveBeenCalled());
+    expect({ ...localStorage }).toEqual({ username: 'ana', role: 'Owner' });
+  });
+
+  it('shows the API error after a failed login', async () => {
+    vi.spyOn(apiClient, 'post').mockRejectedValue(apiError(401, { message: 'Wrong username or password' }));
+    const onAuthSuccess = renderModal('login');
+
+    await userEvent.type(screen.getByLabelText('Username'), 'ana');
+    await userEvent.type(screen.getByLabelText('Password'), 'bad');
+    await submit('Log in');
+
+    expect(await screen.findByText('Wrong username or password')).toBeInTheDocument();
+    expect(onAuthSuccess).not.toHaveBeenCalled();
+  });
+
+  it('registers, then verifies the emailed code', async () => {
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: { username: 'ana-anic', role: 'User' } });
+    const onAuthSuccess = renderModal('signin');
+
+    for (const [label, value] of [['Name', 'Ana'], ['Surname', 'Anic'], ['Username', 'ana-anic'], ['Email', 'ana@example.test'], ['Password', 'password1']])
+      await userEvent.type(screen.getByLabelText(label), value);
+    await submit('Create account');
+    await userEvent.type(await screen.findByLabelText('Enter your code:'), '12a3456');
+    expect(onAuthSuccess).not.toHaveBeenCalled();
+    await submit('Verify');
+
+    expect(await screen.findByText('Success!')).toBeInTheDocument();
+    expect(post).toHaveBeenLastCalledWith('/api/Auth/verify-email', { email: 'ana@example.test', code: '123456' });
+  });
+});
+
+describe('CreateOrganisationModal', () => {
+  it('creates a free organisation without prices', async () => {
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: {} });
+    const onCreated = vi.fn();
+    render(<CreateOrganisationModal isDark={false} onClose={vi.fn()} onCreated={onCreated} />);
+
+    await userEvent.type(screen.getByLabelText('Name'), '  Tours ');
+    await userEvent.type(screen.getByLabelText('Description'), 'About');
+    await userEvent.click(screen.getByRole('button', { name: /^Create/ }));
+
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+    const payload = post.mock.calls[0][1];
+    expect(payload).toMatchObject({ organisationName: 'Tours', type: 'NoneAdded', subscriptionType: 'Free' });
+    expect(payload).not.toHaveProperty('monthlyPrice');
+  });
+
+  it('requires a price for a paid organisation', async () => {
+    const post = vi.spyOn(apiClient, 'post');
+    render(<CreateOrganisationModal isDark={false} onClose={vi.fn()} onCreated={vi.fn()} />);
+
+    await userEvent.type(screen.getByLabelText('Name'), 'Tours');
+    await userEvent.type(screen.getByLabelText('Description'), 'About');
+    const plan = screen.getAllByRole('combobox').find((select) => select.querySelector('option[value="Paid"]'))!;
+    await userEvent.selectOptions(plan, 'Paid');
+    await userEvent.click(screen.getByRole('button', { name: /^Create/ }));
+
+    expect(await screen.findByText('Enter a monthly or yearly price greater than zero.')).toBeInTheDocument();
+    expect(post).not.toHaveBeenCalled();
+  });
+});

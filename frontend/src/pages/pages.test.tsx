@@ -15,6 +15,13 @@ describe('PaymentsPage', () => {
     expect(screen.queryAllByRole('button')).toHaveLength(role === 'Admin' ? 0 : 2);
   });
 
+  it('says that payments are not ready and that the role buttons are a demonstration', () => {
+    signInAs('User');
+    renderPage(<PaymentsPage />);
+    expect(screen.getByText('Coming soon')).toBeInTheDocument();
+    expect(screen.getByText(/only here to demonstrate how roles work/)).toBeInTheDocument();
+  });
+
   it('switches to Owner', async () => {
     signInAs('User');
     const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: { username: 'ana', role: 'Owner' } });

@@ -55,10 +55,7 @@ export default function Sidebar({
               className={`h-10 shrink-0 rounded-xl object-contain ${isDark ? 'bg-[#1B1F23]' : 'bg-[#FAF8F5]'} ${isCollapsed ? 'w-10' : 'w-14'}`}
             />
             {!isCollapsed && (
-              <div>
-                <p className={`text-xs uppercase tracking-[0.24em] ${classes.subtleText}`}>App</p>
-                <h1 className="text-base font-semibold">ExcursionSaaS</h1>
-              </div>
+              <p className="text-xl font-black">Voyra</p>
             )}
           </div>
 

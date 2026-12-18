@@ -1,6 +1,8 @@
 # CLAUDE.md
 
 Guidance for Claude Code in this repository. Setup and configuration are in `README.md`.
+`docs/` explains each feature and the reasons behind it: read the matching page before changing a
+feature, and update it in the same pull request.
 
 Voyra (`ExcursionSaaS` in code) is an excursion-management app: a .NET 10 API in `backend/`,
 a React 19 app in `frontend/`, and MySQL 8 in `docker/`.
@@ -41,7 +43,8 @@ interfaces in `Application/Interfaces`. Controllers never use `AppDbContext` or 
 - List queries project to DTOs in SQL. Do not load whole entity graphs for lists.
 - `AuditSaveChangesInterceptor` audits only the entities named in `AuditedEntityNames`, and only
   through `SaveChangesAsync`. Mask any new secret column there, as `PasswordHash` is.
-- Store times in UTC. Enum values are persisted as numbers, so never renumber them.
+- Store times in UTC. Enums are persisted by name, except `AuditAction`, which is a number. Never
+  rename or renumber values without a data migration.
 - Never edit an applied migration. Add a new one, with an English PascalCase name.
 
 ## Authentication and security

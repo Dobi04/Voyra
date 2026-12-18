@@ -36,9 +36,12 @@ backend/
   src/ExcursionSaaS.Domain          Entities and enums
   src/ExcursionSaaS.Infrastructure  EF Core, repositories, JWT, email, file storage
 frontend/src/                       React application
+docs/                               How each feature works, and why
 docker/                             MySQL images and the replication script
 docker-compose.yml                  MySQL source (3306) and replicas (3307, 3308)
 ```
+
+See the [project documentation](docs/README.md) for how each feature works.
 
 ## Getting started
 

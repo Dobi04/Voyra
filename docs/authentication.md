@@ -20,7 +20,8 @@ code on `User`, which let anyone occupy a username or an email address they did 
 `VerificationEmail` builds the HTML email. It uses tables and inline styles, because email clients ignore
 most modern CSS. The logo is attached to the message (`cid:`), since clients block data URIs and a link would need
 a public address. The name is user input, so it is encoded. Email clients remove scripts, so a copy button is not
-possible; one click selects the whole code in clients that allow it.
+possible; one click selects the whole code in clients that allow it. The verification dialog has a "Paste code"
+button instead, which browsers allow only over HTTPS and on `localhost`.
 `Smtp:From` accepts a display name: `Voyra <no-reply@example.com>`.
 
 While a code is valid, another registration with the same username or email is ignored. Once it

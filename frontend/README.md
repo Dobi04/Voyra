@@ -1,4 +1,4 @@
-# ExcursionSaaS Frontend
+# Voyra Frontend
 
 Frontend application for planning and managing excursions.
 

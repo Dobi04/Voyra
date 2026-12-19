@@ -17,6 +17,9 @@ passes `theme` and `openAuth` to pages through the router's outlet context.
 `ProtectedRoute.tsx` enforces access and `navigation.ts` decides which links are shown. Change
 them together. They only improve the interface: the API enforces permissions.
 
+`/payments` is a placeholder, because payments are not implemented yet. Its role buttons are temporary and only
+demonstrate how roles work.
+
 ## Authentication state
 
 The session is an `HttpOnly` cookie that scripts cannot read. `localStorage` holds only `username`

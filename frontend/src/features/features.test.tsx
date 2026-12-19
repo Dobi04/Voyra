@@ -52,6 +52,31 @@ describe('AuthModal', () => {
     expect(await screen.findByText('Success!')).toBeInTheDocument();
     expect(post).toHaveBeenLastCalledWith('/api/Auth/verify-email', { email: 'ana@example.test', code: '123456' });
   });
+
+  it('pastes only a 6-digit code from the clipboard', async () => {
+    vi.spyOn(apiClient, 'post').mockResolvedValue({ data: {} });
+    const user = userEvent.setup();
+    renderModal('signin');
+    for (const [label, value] of [['Name', 'Ana'], ['Surname', 'Anic'], ['Username', 'ana-anic'], ['Email', 'ana@example.test'], ['Password', 'password1']])
+      await user.type(screen.getByLabelText(label), value);
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+    const input = await screen.findByLabelText('Enter your code:');
+    const paste = () => user.click(screen.getByRole('button', { name: 'Paste code' }));
+
+    await navigator.clipboard.writeText('not a code 12');
+    await paste();
+    expect(await screen.findByText('Copy the 6-digit code from the email first.')).toBeInTheDocument();
+    expect(input).toHaveValue('');
+
+    await navigator.clipboard.writeText(' 012 345\n');
+    await paste();
+    expect(input).toHaveValue('012345');
+    expect(screen.queryByText('Copy the 6-digit code from the email first.')).not.toBeInTheDocument();
+
+    vi.spyOn(navigator.clipboard, 'readText').mockRejectedValue(new Error('denied'));
+    await paste();
+    expect(await screen.findByText('The browser did not allow pasting. Type the code instead.')).toBeInTheDocument();
+  });
 });
 
 describe('CreateOrganisationModal', () => {

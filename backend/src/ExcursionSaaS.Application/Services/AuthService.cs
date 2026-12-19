@@ -1,5 +1,6 @@
 using ExcursionSaaS.Application.DTOs.AuthDTOs;
 using ExcursionSaaS.Application.DTOs.EmailVerificationDTOs;
+using ExcursionSaaS.Application.Emails;
 using ExcursionSaaS.Application.Interfaces;
 using ExcursionSaaS.Application.Interfaces.Authentication;
 using ExcursionSaaS.Application.Interfaces.Communication;
@@ -8,7 +9,6 @@ using ExcursionSaaS.Application.Interfaces.Security;
 using ExcursionSaaS.Domain.Entities;
 using ExcursionSaaS.Domain.Enums.AuditLogs;
 using ExcursionSaaS.Domain.Enums.Users;
-using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -138,9 +138,8 @@ public class AuthService : IAuthServices
         await _userRepository.SaveChangesAsync();
         await _emailSender.SendEmailAsync(
             pendingRegistration.Email,
-            "Account verification",
-            $"<p>Hello {WebUtility.HtmlEncode(pendingRegistration.Name)},</p><p>Your verification code is: <b>{code}</b></p>" +
-            $"<p>The code is valid for {VerificationCodeValidityMinutes} minutes.</p>");
+            VerificationEmail.Subject,
+            VerificationEmail.BuildHtml(pendingRegistration.Name, code, VerificationCodeValidityMinutes));
 
         return new MessageResponseDTO
         {
@@ -205,9 +204,8 @@ public class AuthService : IAuthServices
         await _userRepository.SaveChangesAsync();
         await _emailSender.SendEmailAsync(
             pendingRegistration.Email,
-            "Account verification",
-            $"<p>Your new verification code is: <b>{code}</b></p>" +
-            $"<p>The code is valid for {VerificationCodeValidityMinutes} minutes.</p>");
+            VerificationEmail.Subject,
+            VerificationEmail.BuildHtml(pendingRegistration.Name, code, VerificationCodeValidityMinutes, isResend: true));
 
         return new MessageResponseDTO { Message = "A new code has been sent." };
     }

@@ -10,9 +10,6 @@ using ExcursionSaaS.Infrastructure.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using System;
-using System.Collections.Generic;
-using System.Text;
 
 namespace ExcursionSaaS.Infrastructure
 {
@@ -45,6 +42,8 @@ namespace ExcursionSaaS.Infrastructure
             services.AddScoped<IAuditLogRepository, AuditLogRepository>();
 
             services.AddScoped<ILogoStorage, LocalLogoStorage>();
+
+            services.AddScoped<DevelopmentDataSeeder>();
 
             return services;
         }

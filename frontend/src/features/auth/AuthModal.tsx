@@ -160,6 +160,20 @@ export default function AuthModal({ isOpen, mode, isDark, onClose, onModeChange,
     }
   };
 
+  const handlePasteCode = async () => {
+    setError('');
+    try {
+      const code = (await navigator.clipboard.readText()).replace(/\s/g, '');
+      if (/^[0-9]{6}$/.test(code)) {
+        setVerificationCode(code);
+      } else {
+        setError('Copy the 6-digit code from the email first.');
+      }
+    } catch {
+      setError('The browser did not allow pasting. Type the code instead.');
+    }
+  };
+
   const handleResend = async () => {
     setError('');
     try{
@@ -311,20 +325,33 @@ export default function AuthModal({ isOpen, mode, isDark, onClose, onModeChange,
             </p>
 
             <form className="mt-5 space-y-4 text-left" onSubmit={handleVerify}>
-              <label className="block">
-                <span className={`mb-2 block text-sm font-medium ${labelClasses}`}>Enter your code:</span>
-                <input
-                  name="code"
-                  value={verificationCode}
-                  onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, ''))}
-                  required
-                  maxLength={6}
-                  inputMode="numeric"
-                  pattern="[0-9]{6}"
-                  className={`w-full rounded-xl border px-3 py-3 text-center text-lg tracking-widest outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30 ${inputClasses}`}
-                  placeholder="XXX XXX"
-                />
-              </label>
+              <div>
+                <label htmlFor="verification-code" className={`mb-2 block text-sm font-medium ${labelClasses}`}>Enter your code:</label>
+                <div className="flex gap-2">
+                  <input
+                    id="verification-code"
+                    name="code"
+                    value={verificationCode}
+                    onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, ''))}
+                    required
+                    maxLength={6}
+                    inputMode="numeric"
+                    pattern="[0-9]{6}"
+                    className={`min-w-0 flex-1 rounded-xl border px-3 py-3 text-center text-lg tracking-widest outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30 ${inputClasses}`}
+                    placeholder="XXX XXX"
+                  />
+                  {/* Browsers offer the clipboard only over HTTPS and on localhost. */}
+                  {typeof navigator.clipboard?.readText === 'function' && (
+                    <button
+                      type="button"
+                      onClick={handlePasteCode}
+                      className={`shrink-0 rounded-xl border px-4 text-sm font-semibold transition ${surfaceClasses} ${isDark ? 'text-[#F1F3F5] hover:border-brand-400' : 'text-[#2B3036] hover:border-brand-500'}`}
+                    >
+                      Paste code
+                    </button>
+                  )}
+                </div>
+              </div>
 
               {error && <p className={`text-sm font-medium ${errorClasses}`}>{error}</p>}
               {success && <p className={`text-sm font-medium ${successClasses}`}>{success}</p>}

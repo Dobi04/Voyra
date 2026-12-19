@@ -5,4 +5,7 @@
     <Project Path="src/ExcursionSaaS.Domain/ExcursionSaaS.Domain.csproj" />
     <Project Path="src/ExcursionSaaS.Infrastructure/ExcursionSaaS.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ExcursionSaaS.Tests/ExcursionSaaS.Tests.csproj" />
+  </Folder>
 </Solution>

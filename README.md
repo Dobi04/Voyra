@@ -1,0 +1,230 @@
+# Voyra
+
+Voyra is a web application for planning and managing excursions. Organisers create
+organisations, and travellers discover and join them.
+
+> **Status:** in active development, not production ready. See [What works today](#what-works-today).
+
+The code uses the project's original name, `ExcursionSaaS`, for namespaces and projects.
+
+## What works today
+
+| Area | State |
+| --- | --- |
+| Registration with a 6-digit email code, login, logout | Implemented |
+| Organisations: browse, search, create, edit, delete, join, leave, transfer ownership | Implemented |
+| Top organisations by popularity or distance | Implemented |
+| Logo upload (PNG, JPG, WEBP, up to 2 MB) | Implemented |
+| Audit log with filters, for administrators | Implemented |
+| Light and dark theme | Implemented |
+| Events and notifications | Database model only, no API endpoints |
+| Payments for paid organisations | Not implemented |
+| Joining private organisations by invitation | Not implemented |
+
+## Tech stack
+
+- **Backend:** .NET 10 Web API, EF Core 9, Pomelo MySQL provider, JWT, BCrypt, Swagger
+- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS 4, React Router 7, Axios
+- **Database:** MySQL 8, with an optional one-source, two-replica Docker setup
+
+## Repository layout
+
+```text
+backend/
+  src/ExcursionSaaS.API             Controllers, startup, middleware
+  src/ExcursionSaaS.Application     DTOs, interfaces, business logic
+  src/ExcursionSaaS.Domain          Entities and enums
+  src/ExcursionSaaS.Infrastructure  EF Core, repositories, JWT, email, file storage
+  tests/ExcursionSaaS.Tests         Unit and integration tests
+frontend/src/                       React application
+docs/                               How each feature works, and why
+docker/                             MySQL images and the replication script
+docker-compose.yml                  MySQL source (3306) and replicas (3307, 3308)
+```
+
+See the [project documentation](docs/README.md) for how each feature works.
+
+## Getting started
+
+### Prerequisites
+
+- [.NET 10 SDK](https://dotnet.microsoft.com/download) and the EF Core tool:
+  `dotnet tool install --global dotnet-ef`
+- A current Node.js LTS release with npm
+- Docker Desktop, or your own MySQL 8 server
+- An SMTP account, which registration needs to send verification codes
+
+### 1. Start the database
+
+Copy the example file and replace **every** placeholder password in it:
+
+```sh
+cp .env.example .env
+docker compose up -d --build mysql-master
+```
+
+The first start creates `excursion_db` and the `app` user, which has access to that database only.
+Wait until `docker compose ps` shows `healthy`.
+
+- **Port already in use?** If MySQL already runs on your machine, set another `MYSQL_PORT` in `.env`,
+  for example `3316`, and use the same port in the connection string in step 3.
+- The ports accept connections from this computer only. `MYSQL_BIND_ADDRESS` changes that.
+- The users and passwords are created only with an empty data volume. Changing them in `.env` later does
+  not change an existing database.
+
+### 2. Only without Docker: create the database and user
+
+Skip this step if you use Docker. On your own MySQL 8 server, run this as root, with your own password:
+
+```sql
+CREATE DATABASE IF NOT EXISTS excursion_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER IF NOT EXISTS 'app'@'%' IDENTIFIED BY 'your-app-password';
+GRANT ALL PRIVILEGES ON `excursion\_db`.* TO 'app'@'%';
+```
+
+### 3. Configure the backend
+
+The backend does **not** read the root `.env` file. For local development, create
+`backend/src/ExcursionSaaS.API/appsettings.Development.json`. Git ignores this file. With Docker, the port
+and password must match `MYSQL_PORT` and `MYSQL_APP_PASSWORD` in `.env`.
+
+```json
+{
+  "ConnectionStrings": {
+    "DefaultConnection": "Server=localhost;Port=3306;Database=excursion_db;User=app;Password=your-app-password;"
+  },
+  "Jwt": {
+    "Key": "a-random-secret-of-at-least-32-bytes",
+    "Issuer": "ExcursionSaaS",
+    "Audience": "ExcursionSaaSKorisnici",
+    "ExpirationMinutes": "60"
+  },
+  "Smtp": {
+    "Host": "smtp.example.com",
+    "Port": "587",
+    "Username": "your-smtp-username",
+    "Password": "your-smtp-password",
+    "From": "no-reply@example.com",
+    "EnableSsl": "true"
+  }
+}
+```
+
+You can generate a JWT key with `openssl rand -base64 48`. To get a ready-made account for each role, see
+[Test accounts](docs/testing.md#test-accounts).
+
+### 4. Apply migrations and run the API
+
+```sh
+cd backend
+dotnet restore
+dotnet dev-certs https --trust
+dotnet ef database update --project src/ExcursionSaaS.Infrastructure --startup-project src/ExcursionSaaS.API
+dotnet run --project src/ExcursionSaaS.API --launch-profile https
+```
+
+The API listens on `https://localhost:7084`, with Swagger at
+`https://localhost:7084/swagger`. Use the `https` profile, because the frontend proxy
+targets that port.
+
+### 5. Run the frontend
+
+In a second terminal:
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+Open `http://localhost:5173`. Vite forwards `/api` to the backend, so no frontend
+`.env` file is needed for local work.
+
+## Configuration reference
+
+In environment variables, replace `:` with `__`, for example `Jwt__Key`.
+
+| Key | Required | Notes |
+| --- | --- | --- |
+| `ConnectionStrings:DefaultConnection` | Yes | MySQL connection string |
+| `Jwt:Key` | Yes | At least 32 bytes; the API refuses to start otherwise |
+| `Jwt:Issuer`, `Jwt:Audience` | Yes | The API refuses to start without them |
+| `Jwt:ExpirationMinutes` | Yes | Lifetime of the token and its cookie |
+| `Smtp:Host`, `Smtp:Port`, `Smtp:Username`, `Smtp:Password` | For registration | Read when an email is sent |
+| `Smtp:From`, `Smtp:EnableSsl` | No | Default to the username and `true` |
+| `Cors:AllowedOrigins:0`, `:1`, ... | In production | Defaults to `http://localhost:5173` |
+| `Uploads:Path` | No | Defaults to `uploads/` in the API folder |
+| `ForwardedHeaders:KnownProxies:0`, `ForwardedHeaders:KnownNetworks:0` | Behind a proxy | Only listed proxies are trusted for client IP addresses |
+| `Seed:Enabled`, `Seed:Password` | No | Create test accounts; work only in `Development` |
+| `VITE_API_BASE_URL` (frontend) | No | Set at build time when the API is on another origin |
+
+## Optional: MySQL replication
+
+The API uses only the source database. The replicas are there for experimenting with
+replication.
+
+> **Warning:** `docker/setup-replication.sh` **drops and recreates `excursion_db`** on all
+> three servers. Run it only on a fresh setup, before applying migrations.
+
+The script needs a POSIX shell and the `mysql` client on your machine:
+
+```sh
+docker compose up -d --build
+export ROOT_PASS='...' REPL_USER='repl' REPL_PASS='...'
+sh docker/setup-replication.sh
+```
+
+The script asks you to type the database name before it deletes anything. `--yes` skips the question.
+`ROOT_PASS`, `REPL_USER` and `REPL_PASS` must match `.env`, where `ROOT_PASS` equals `MYSQL_ROOT_PASSWORD`.
+If you changed the ports, also export `MYSQL_PORT`, `MYSQL_REPLICA1_PORT` and `MYSQL_REPLICA2_PORT`.
+
+## API overview
+
+All routes start with `/api`. Swagger documents the request and response bodies.
+
+| Route | Access |
+| --- | --- |
+| `POST /Auth/register`, `/Auth/verify-email`, `/Auth/resend-code`, `/Auth/login`, `/Auth/logout` | Public |
+| `GET /Auth/me` | Public; empty values when signed out |
+| `GET /Organisation`, `/Organisation/top`, `/Organisation/{id}` | Public; private organisations are visible to members only |
+| `GET /Organisation/joined`, `POST /Organisation/{id}/join`, `DELETE /Organisation/{id}/leave` | Signed in |
+| `GET /Organisation/owned`, `POST /Organisation`, `POST /Organisation/logo` | Owner or Admin role |
+| `PUT`, `DELETE /Organisation/{id}`, `DELETE /Organisation/{id}/members/{memberId}`, `POST /Organisation/{id}/promote/{memberId}` | That organisation's owner, or Admin |
+| `GET /AuditLog`, `/AuditLog/entity/{entityName}/{entityId}` | Admin |
+
+The JWT is stored in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie. Requests are limited
+per IP address: 10 per minute for most authentication routes and 100 for the rest.
+
+## Checks
+
+Before opening a pull request, run:
+
+```sh
+dotnet test backend/ExcursionSaaS.slnx
+cd frontend
+npm test
+npm run lint
+npm run build
+```
+
+Integration tests need a MySQL server. See [Testing](docs/testing.md).
+
+## Branches and contributing
+
+| Branch | Purpose |
+| --- | --- |
+| `master` | Stable, releasable code |
+| `development` | Integration branch, the target of everyday pull requests |
+| `feature/*`, `fix/*`, `docs/*`, `chore/*` | Short-lived branches created from `development` |
+
+1. Branch from an up-to-date `development`.
+2. Use [Conventional Commits](https://www.conventionalcommits.org/), for example
+   `feat(frontend): add event list`.
+3. Open a pull request into `development`.
+4. Release by opening a pull request from `development` into `master`.
+
+Never commit `.env` files, `appsettings.Development.json`, keys or passwords.
+
+## License
+
+No license has been chosen yet, so no permission to reuse the code is granted.

@@ -14,7 +14,16 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Folder Include="Services\" />
+    <EmbeddedResource Include="EmailVerification\voyra-logo.jpg" LogicalName="voyra-logo.jpg" />
+  </ItemGroup>
+
+  <!-- Not used directly. They replace vulnerable versions that other packages bring in.
+       Remove each one when its parent package requires a patched version. -->
+  <ItemGroup>
+    <!-- Through System.IdentityModel.Tokens.Jwt: GHSA-jhxf-6qff-p2jg -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <!-- Through Pomelo.EntityFrameworkCore.MySql: GHSA-473q-m89c-ghf8 -->
+    <PackageReference Include="MySqlConnector" Version="2.6.2" />
   </ItemGroup>
 
   <PropertyGroup>

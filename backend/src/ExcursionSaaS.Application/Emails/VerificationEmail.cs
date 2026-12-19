@@ -4,7 +4,7 @@ namespace ExcursionSaaS.Application.Emails;
 
 /// <summary>
 /// The verification code email. Email clients ignore most modern CSS, so the layout
-/// uses tables and inline styles, and loads no images or other external files.
+/// uses tables and inline styles, and loads nothing from external addresses.
 /// </summary>
 public static class VerificationEmail
 {
@@ -36,10 +36,15 @@ public static class VerificationEmail
                   <td align="center" style="padding:32px 16px;">
                     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFFFF" style="max-width:520px;background-color:#FFFFFF;border:1px solid #EDE7DF;border-radius:20px;border-collapse:separate;overflow:hidden;font-family:Inter,'Segoe UI',Helvetica,Arial,sans-serif;">
                       <tr>
-                        <td align="center" bgcolor="#BD4E0B" style="padding:28px 32px;background-color:#BD4E0B;background-image:linear-gradient(90deg,#963D0C,#D95F0E);color:#FFFFFF;font-size:28px;line-height:34px;font-weight:800;letter-spacing:4px;">VOYRA</td>
+                        <td bgcolor="#D95F0E" style="height:6px;font-size:0;line-height:0;background-color:#D95F0E;background-image:linear-gradient(90deg,#D95F0E,#F28C1E,#F2B03D);">&nbsp;</td>
                       </tr>
                       <tr>
-                        <td style="padding:36px 32px 8px;color:#2B3036;">
+                        <td align="center" style="padding:28px 32px 4px;">
+                          <img src="cid:{{EmailLogo.ContentId}}" width="180" alt="Voyra" style="display:block;width:180px;height:auto;border:0;color:#BD4E0B;font-size:28px;font-weight:800;">
+                        </td>
+                      </tr>
+                      <tr>
+                        <td style="padding:20px 32px 8px;color:#2B3036;">
                           <h1 style="margin:0 0 16px;font-size:22px;line-height:30px;font-weight:700;">{{title}}</h1>
                           <p style="margin:0 0 12px;font-size:16px;line-height:26px;color:#515B66;">Hello {{safeName}},</p>
                           <p style="margin:0;font-size:16px;line-height:26px;color:#515B66;">{{intro}}</p>
@@ -50,7 +55,7 @@ public static class VerificationEmail
                           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                             <tr>
                               <td align="center" bgcolor="#FFF7ED" style="padding:22px 12px;background-color:#FFF7ED;border:1px solid #FED7AA;border-radius:16px;">
-                                <strong style="font-family:Consolas,Menlo,'Courier New',monospace;font-size:36px;line-height:44px;letter-spacing:8px;color:#963D0C;">{{safeCode}}</strong>
+                                <strong style="font-family:Consolas,Menlo,'Courier New',monospace;font-size:36px;line-height:44px;letter-spacing:8px;color:#963D0C;-webkit-user-select:all;user-select:all;">{{safeCode}}</strong>
                               </td>
                             </tr>
                           </table>

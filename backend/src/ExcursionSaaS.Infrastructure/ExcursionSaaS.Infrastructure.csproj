@@ -13,6 +13,10 @@
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.22.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="EmailVerification\voyra-logo.jpg" LogicalName="voyra-logo.jpg" />
+  </ItemGroup>
+
   <!-- Not used directly. They replace vulnerable versions that other packages bring in.
        Remove each one when its parent package requires a patched version. -->
   <ItemGroup>

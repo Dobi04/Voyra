@@ -10,6 +10,7 @@ import MyOrganisationsPage from './pages/MyOrganisationsPage';
 import JoinedOrganisationsPage from './pages/JoinedOrganisationsPage';
 import PaymentsPage from './pages/PaymentsPage';
 import AdminPage from './pages/AdminPage';
+import AccountPage from './pages/AccountPage';
 import { apiClient } from './api/client';
 import axios from 'axios';
 
@@ -51,6 +52,7 @@ function App() {
             <Route path="/organisations/:id/workspace" element={<OrganisationWorkspacePage />} />
             <Route path="/joined-organisations" element={<JoinedOrganisationsPage />} />
             <Route path="/payments" element={<PaymentsPage />} />
+            <Route path="/account" element={<AccountPage />} />
           </Route>
 
           <Route element={<RequireAdminOrOwner />}>

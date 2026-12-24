@@ -12,6 +12,7 @@ The code uses the project's original name, `ExcursionSaaS`, for namespaces and p
 | Area | State |
 | --- | --- |
 | Registration with a 6-digit email code, login, logout | Implemented |
+| My account page: view details, change name and surname | Implemented |
 | Organisations: browse, search, create, edit, delete, join, leave, transfer ownership | Implemented |
 | Top organisations by popularity or distance | Implemented |
 | Logo upload (PNG, JPG, WEBP, up to 2 MB) | Implemented |
@@ -186,6 +187,7 @@ All routes start with `/api`. Swagger documents the request and response bodies.
 | --- | --- |
 | `POST /Auth/register`, `/Auth/verify-email`, `/Auth/resend-code`, `/Auth/login`, `/Auth/logout` | Public |
 | `GET /Auth/me` | Public; empty values when signed out |
+| `GET`, `PUT /Account` | Signed in; own account only |
 | `GET /Organisation`, `/Organisation/top`, `/Organisation/{id}` | Public; private organisations are visible to members only |
 | `GET /Organisation/joined`, `POST /Organisation/{id}/join`, `DELETE /Organisation/{id}/leave` | Signed in |
 | `GET /Organisation/owned`, `POST /Organisation`, `POST /Organisation/logo` | Owner or Admin role |

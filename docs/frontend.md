@@ -10,7 +10,7 @@ passes `theme` and `openAuth` to pages through the router's outlet context.
 | Route | Access |
 | --- | --- |
 | `/`, `/organisations`, `/organisations/:id` | Everyone |
-| `/organisations/:id/workspace`, `/joined-organisations`, `/payments` | Signed in |
+| `/organisations/:id/workspace`, `/joined-organisations`, `/payments`, `/account` | Signed in |
 | `/my-organisations` | Owner, Admin |
 | `/admin` | Admin |
 

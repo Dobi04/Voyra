@@ -2,6 +2,7 @@
 using ExcursionSaaS.Application.Interfaces.Repositories;
 using ExcursionSaaS.Application.Interfaces.Security;
 using ExcursionSaaS.Application.Interfaces.Storage;
+using ExcursionSaaS.Infrastructure.Communication;
 using ExcursionSaaS.Infrastructure.EmailVerification;
 using ExcursionSaaS.Infrastructure.Persistence;
 using ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories;
@@ -33,6 +34,9 @@ namespace ExcursionSaaS.Infrastructure
             services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
             services.AddScoped<IUserRepository, UserRepository>();
             services.AddScoped<IEmailSender, SmtpEmailSender>();
+            services.AddSingleton<EmailQueue>();
+            services.AddSingleton<IEmailQueue>(provider => provider.GetRequiredService<EmailQueue>());
+            services.AddHostedService(provider => provider.GetRequiredService<EmailQueue>());
 
             services.AddScoped<IOrganisationRepository, OrganisationRepository>();
 

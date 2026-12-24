@@ -37,6 +37,11 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories
         public async Task SaveChangesAsync() => await _appDbContext.SaveChangesAsync();
 
         public async Task<User?> FindByIdAsync(int id) => await _appDbContext.Users.FirstOrDefaultAsync(u => u.Id == id);
+
+        public Task<int?> GetSessionVersionAsync(int id) => _appDbContext.Users
+            .Where(u => u.Id == id)
+            .Select(u => (int?)u.SessionVersion)
+            .FirstOrDefaultAsync();
         #endregion
     }
 }

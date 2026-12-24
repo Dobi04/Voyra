@@ -38,9 +38,36 @@ The API puts a JWT in the `authToken` cookie, which is `HttpOnly`, `Secure` and
 - `SameSite=Strict` means that the frontend and API must share a site in production.
 - `POST /api/Auth/logout` deletes the cookie. The token itself stays valid until it expires, so
   keep `Jwt:ExpirationMinutes` short.
+- Every token contains the user's `SessionVersion`. The API compares it with the database on each request with
+  a token, so increasing the number signs the user out everywhere. This costs one short query per request.
+  Tokens issued before this check existed are refused.
 - The role is stored in the token. A role changed directly in the database applies only after
   the user signs in again.
 - `GET /api/Auth/me` returns the current username and role. The frontend calls it at startup.
+
+## Resetting a password
+
+1. `POST /api/Auth/forgot-password` emails a code. The answer is the same for unknown addresses.
+2. `POST /api/Auth/reset-password` takes the email, the code and a new password.
+
+A successful reset signs the user out everywhere, sends an email about the change, and is recorded in the
+audit log as `PasswordReset`. It does not sign the user in.
+
+| Limit | Value |
+| --- | --- |
+| Code lifetime | 15 minutes |
+| Attempts for one code | 5 |
+| Time between codes | 60 seconds |
+| Codes for one account | 5 per hour |
+
+- The code has 8 letters and digits, not 6 digits as in registration. It opens an existing account, so
+  guessing it over a long time must not be realistic.
+- `UserCode` stores only a BCrypt hash. A new code replaces the previous one, and a used code is deleted. The
+  `Purpose` column lets other actions use the same table, and a code works only for its own purpose.
+- An attempt is counted before the code is checked, so simultaneous requests cannot exceed the limit.
+- Emails go through `EmailQueue` after the response. Waiting for the mail server would show that the account
+  exists. The queue is in memory: if the application stops, the user must request a new code.
+- Emails are sent to the stored address, never to the one from the request.
 
 ## Changing roles
 

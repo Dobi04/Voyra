@@ -12,6 +12,7 @@ The code uses the project's original name, `ExcursionSaaS`, for namespaces and p
 | Area | State |
 | --- | --- |
 | Registration with a 6-digit email code, login, logout | Implemented |
+| Password reset with an emailed code | Implemented |
 | My account page: view details, change name and surname | Implemented |
 | Organisations: browse, search, create, edit, delete, join, leave, transfer ownership | Implemented |
 | Top organisations by popularity or distance | Implemented |
@@ -151,7 +152,7 @@ In environment variables, replace `:` with `__`, for example `Jwt__Key`.
 | `Jwt:Key` | Yes | At least 32 bytes; the API refuses to start otherwise |
 | `Jwt:Issuer`, `Jwt:Audience` | Yes | The API refuses to start without them |
 | `Jwt:ExpirationMinutes` | Yes | Lifetime of the token and its cookie |
-| `Smtp:Host`, `Smtp:Port`, `Smtp:Username`, `Smtp:Password` | For registration | Read when an email is sent |
+| `Smtp:Host`, `Smtp:Port`, `Smtp:Username`, `Smtp:Password` | For registration and password reset | Read when an email is sent |
 | `Smtp:From`, `Smtp:EnableSsl` | No | Default to the username and `true` |
 | `Cors:AllowedOrigins:0`, `:1`, ... | In production | Defaults to `http://localhost:5173` |
 | `Uploads:Path` | No | Defaults to `uploads/` in the API folder |
@@ -185,7 +186,7 @@ All routes start with `/api`. Swagger documents the request and response bodies.
 
 | Route | Access |
 | --- | --- |
-| `POST /Auth/register`, `/Auth/verify-email`, `/Auth/resend-code`, `/Auth/login`, `/Auth/logout` | Public |
+| `POST /Auth/register`, `/Auth/verify-email`, `/Auth/resend-code`, `/Auth/login`, `/Auth/logout`, `/Auth/forgot-password`, `/Auth/reset-password` | Public |
 | `GET /Auth/me` | Public; empty values when signed out |
 | `GET`, `PUT /Account` | Signed in; own account only |
 | `GET /Organisation`, `/Organisation/top`, `/Organisation/{id}` | Public; private organisations are visible to members only |

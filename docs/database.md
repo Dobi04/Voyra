@@ -8,6 +8,7 @@ Code: `AppDbContext`, `Persistence/Configurations`, `Migrations`, `docker/`.
 | --- | --- | --- |
 | `User` | Verified accounts | Yes |
 | `PendingUserRegistration` | Registrations waiting for email verification | Yes |
+| `UserCode` | Hashed single-use codes sent by email, one per user and purpose | Yes |
 | `Organisation`, `OrganisationMember` | Organisations and membership | Yes |
 | `AuditLog` | History of changes and sign-ins | Yes |
 | `Notification` | Messages to members | Only counts unread ones |

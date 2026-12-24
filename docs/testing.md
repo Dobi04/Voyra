@@ -2,7 +2,8 @@
 
 ## Test accounts
 
-In development, the API can create one account for each role at startup. Add this to
+In development, the API can create one account for each role at startup. With Docker, set `Seed__Enabled` and
+`Seed__Password` in `.env`. Without Docker, add this to
 `backend/src/ExcursionSaaS.API/appsettings.Development.json`, with a password of your choice:
 
 ```json

@@ -27,7 +27,8 @@ first enum value as "not set" and saved the default instead, so `Public` could b
 
 ## Migrations
 
-Migrations are not applied at startup. Apply them as a deliberate step:
+The API does not apply migrations. With Docker Compose, the `migrate` container does it before the API starts, and
+the API stays stopped if a migration fails. Otherwise, apply them as a deliberate step:
 
 ```sh
 cd backend
@@ -43,6 +44,22 @@ are still the original Serbian ones. This is intentional: databases record those
 
 ## Local Docker setup
 
+`docker compose up -d --build` starts these services in order. Each one waits for the previous one.
+
+| Service | Purpose |
+| --- | --- |
+| `mysql-master` | Database |
+| `migrate` | Applies pending migrations and exits. It contains an EF Core bundle, so it needs no .NET SDK |
+| `api` | The API, reachable only through `frontend` |
+| `frontend` | nginx with the built React app. It forwards `/api` and `/swagger` to the API, so cookies work as on one site |
+
+- The API runs as `Development`, for Swagger and the test accounts. Do not use this setup in production.
+- Settings come from the root `.env`. `backend/.dockerignore` keeps `appsettings.Development.json` out of the
+  images, because it holds secrets.
+- Logos stay in `backend/src/ExcursionSaaS.API/uploads`, the same folder as without Docker, because both ways of
+  running share the database. On Linux, that folder must be writable for user 1654, which runs the API.
+- The dotnet-ef version in `backend/Dockerfile` must match the EF Core packages.
+
 On the first start with an empty volume, `docker/master/init.sh` creates the application user and the
 replication user. The application user can reach only its own database, so a mistake in the API cannot
 affect others. In `GRANT`, `_` is a wildcard, so the script escapes it in the database name.
@@ -54,6 +71,7 @@ socket, so `healthy` means that the users exist.
 ## Replication
 
 `docker-compose.yml` defines one source and two read-only replicas with binary-log replication.
+The replicas are in the `replication` profile, so they do not start by default.
 `docker/setup-replication.sh` connects them and **drops `excursion_db` on all three servers** first.
 The replicas become read-only at the end of their first start (`init.sql`), not in `my.cnf`, because the
 MySQL image must still create the root user.

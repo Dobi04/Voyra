@@ -16,6 +16,7 @@ dotnet build backend/ExcursionSaaS.slnx
 dotnet test backend/ExcursionSaaS.slnx      # integration tests need VOYRA_TEST_MYSQL
 npm --prefix frontend test                  # Vitest
 dotnet run --project backend/src/ExcursionSaaS.API --launch-profile https   # https://localhost:7084
+docker compose up -d --build                 # everything in Docker, http://localhost:8080
 npm --prefix frontend ci
 npm --prefix frontend run dev      # http://localhost:5173, proxies /api to port 7084
 npm --prefix frontend run lint     # oxlint

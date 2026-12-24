@@ -1,0 +1,11 @@
+**/bin/
+**/obj/
+**/TestResults/
+**/uploads/
+**/.vs/
+tests/
+# Local settings hold secrets, which must never end up in an image.
+**/appsettings.Development.json
+**/appsettings.Local.json
+**/appsettings.*.local.json
+**/.env*

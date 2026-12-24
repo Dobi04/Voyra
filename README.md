@@ -41,12 +41,36 @@ backend/
 frontend/src/                       React application
 docs/                               How each feature works, and why
 docker/                             MySQL images and the replication script
-docker-compose.yml                  MySQL source (3306) and replicas (3307, 3308)
+docker-compose.yml                  The whole application, and optional MySQL replicas
 ```
 
 See the [project documentation](docs/README.md) for how each feature works.
 
 ## Getting started
+
+### Quick start with Docker
+
+You need only Docker Desktop. Copy the example file and replace **every** placeholder in it. You can generate
+`Jwt__Key` with `openssl rand -base64 48`.
+
+```sh
+cp .env.example .env
+docker compose up -d --build
+```
+
+Open `http://localhost:8080`, or `http://localhost:8080/swagger` for the API. Migrations are applied before the
+API starts. Sign in with one of the [test accounts](docs/testing.md#test-accounts) and your `Seed__Password`.
+
+- Run the same command after pulling changes. Afterwards, the containers start together with Docker.
+- `docker compose stop` stops the application and keeps the data. `docker compose logs api` shows the API log.
+- If a start fails, `docker compose logs migrate` shows whether a migration was the reason.
+- Registration needs a real SMTP account in `.env`. Everything else works without it.
+- **Port already in use?** Set another `APP_PORT` or `MYSQL_PORT` in `.env`.
+
+The images contain a finished build, so code changes appear only after `--build`. To develop with hot reload, use
+the steps below. They can share the same database.
+
+## Development setup
 
 ### Prerequisites
 
@@ -86,7 +110,7 @@ GRANT ALL PRIVILEGES ON `excursion\_db`.* TO 'app'@'%';
 
 ### 3. Configure the backend
 
-The backend does **not** read the root `.env` file. For local development, create
+Outside Docker, the backend does **not** read the root `.env` file. For local development, create
 `backend/src/ExcursionSaaS.API/appsettings.Development.json`. Git ignores this file. With Docker, the port
 and password must match `MYSQL_PORT` and `MYSQL_APP_PASSWORD` in `.env`.
 
@@ -171,10 +195,13 @@ replication.
 The script needs a POSIX shell and the `mysql` client on your machine:
 
 ```sh
-docker compose up -d --build
+docker compose up -d --build mysql-master mysql-slave1 mysql-slave2
 export ROOT_PASS='...' REPL_USER='repl' REPL_PASS='...'
 sh docker/setup-replication.sh
 ```
+
+Then `docker compose up -d --build` applies the migrations and starts the application. It does not start the
+replicas, which belong to the `replication` profile.
 
 The script asks you to type the database name before it deletes anything. `--yes` skips the question.
 `ROOT_PASS`, `REPL_USER` and `REPL_PASS` must match `.env`, where `ROOT_PASS` equals `MYSQL_ROOT_PASSWORD`.

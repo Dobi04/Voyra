@@ -79,6 +79,58 @@ describe('AuthModal', () => {
   });
 });
 
+describe('password reset', () => {
+  const requested = 'If an account with this email exists, we have sent a code to it.';
+  const click = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+
+  const requestCode = async () => {
+    render(<AuthModal isOpen mode="login" isDark={false} onClose={vi.fn()} onModeChange={vi.fn()} />);
+    await click('Forgot password?');
+    await userEvent.type(screen.getByLabelText('Email'), 'ana@example.test');
+    await click('Send code');
+    await screen.findByText(requested);
+  };
+  const fill = async (repeated: string) => {
+    await userEvent.type(screen.getByLabelText('Code'), 'abcd2345');
+    await userEvent.type(screen.getByLabelText('New password'), 'new-password');
+    await userEvent.type(screen.getByLabelText('Repeat the new password'), repeated);
+    await click('Change password');
+  };
+
+  it('sends a code, changes the password and returns to the login form', async () => {
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: { message: requested } });
+    await requestCode();
+    expect(post).toHaveBeenLastCalledWith('/api/Auth/forgot-password', { email: 'ana@example.test' });
+
+    post.mockResolvedValue({ data: { message: 'Your password has been changed.' } });
+    await fill('new-password');
+
+    expect(await screen.findByText('Your password has been changed.')).toBeInTheDocument();
+    expect(post).toHaveBeenLastCalledWith('/api/Auth/reset-password', { email: 'ana@example.test', code: 'ABCD2345', newPassword: 'new-password' });
+    expect(screen.getByLabelText('Username')).toBeInTheDocument();
+    expect({ ...localStorage }).toEqual({});
+  });
+
+  it('does not send passwords that do not match', async () => {
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: { message: requested } });
+    await requestCode();
+    await fill('something-else');
+
+    expect(await screen.findByText('The passwords do not match.')).toBeInTheDocument();
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the form open after a wrong code', async () => {
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: { message: requested } });
+    await requestCode();
+    post.mockRejectedValue(apiError(400, { message: 'The code is wrong or has expired.' }));
+    await fill('new-password');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The code is wrong or has expired.');
+    expect(screen.getByLabelText('Code')).toHaveValue('ABCD2345');
+  });
+});
+
 describe('CreateOrganisationModal', () => {
   it('creates a free organisation without prices', async () => {
     const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: {} });

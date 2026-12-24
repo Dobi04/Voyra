@@ -6,6 +6,7 @@
         Update = 1,
         Delete = 2,
         Login = 3,
-        LoginFailed = 4
+        LoginFailed = 4,
+        PasswordReset = 5
     }
 }

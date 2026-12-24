@@ -27,7 +27,8 @@ namespace ExcursionSaaS.Infrastructure.Security
                 new(ClaimTypes.NameIdentifier, user.Id.ToString()),
                 new(ClaimTypes.Name, user.Username),
                 new(ClaimTypes.Email, user.Email),
-                new(ClaimTypes.Role, user.Role.ToString())
+                new(ClaimTypes.Role, user.Role.ToString()),
+                new(ISessionValidator.VersionClaim, user.SessionVersion.ToString())
             };
 
             var jwtKey = _configuration["Jwt:Key"]

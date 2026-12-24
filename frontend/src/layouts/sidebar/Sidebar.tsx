@@ -96,6 +96,7 @@ export default function Sidebar({
             isLoggedIn={isLoggedIn}
             username={username}
             role={role}
+            onNavigate={onCloseMobile}
             onLogout={onLogout}
             onOpenAuth={onOpenAuth}
           />

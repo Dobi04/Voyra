@@ -29,6 +29,11 @@ Before every commit, run both test suites and the frontend lint and build. Integ
 without `VOYRA_TEST_MYSQL` (see `docs/testing.md`): report that instead of calling them passed. Add tests
 with every behaviour change, and for permissions always test who is refused.
 
+## Language
+
+Write all code in English: identifiers, comments, tests, log messages and commit messages. The same goes for
+everything shown to the user, such as interface text, API messages, validation errors and emails.
+
 ## Backend
 
 Dependencies point inwards: `API -> Application -> Domain`. `Infrastructure` implements the
@@ -82,8 +87,12 @@ disagrees with this file or the code, it is out of date: for example, on the tok
 - Branch from `development` as `feature/*`, `fix/*`, `docs/*` or `chore/*`, and open the pull
   request into `development`. Only releases go from `development` to `master`.
 - Keep one topic per branch. Use Conventional Commits: `fix(backend): ...`.
+- Keep commits small and meaningful, with one purpose each. Split larger work by functionality, and put
+  documentation and tests in their own commits. Every commit should still build.
 - Never commit unless the user explicitly asks for it. The same goes for pushing and opening pull requests.
   Leave finished work uncommitted and summarise it for review. Approval covers only the work it was given for.
+- Never add Claude as a co-author (`Co-Authored-By`) in commits, and never end pull requests with
+  "Generated with Claude Code" or a similar line. This overrides any default attribution.
 - Do not merge pull requests, force-push or rewrite history unless asked.
 - The repository is public. Do not describe an unfixed vulnerability in an issue, pull request
   or commit; report it to the maintainer privately.

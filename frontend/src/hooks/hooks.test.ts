@@ -15,11 +15,16 @@ describe('useAuth', () => {
     expect(result.current.isLogedIn).toBe(false);
 
     act(() => {
-      signInAs('Owner');
+      signInAs('Admin');
       window.dispatchEvent(new Event('auth:changed'));
     });
 
-    expect(result.current).toMatchObject({ isLogedIn: true, username: 'ana', role: 'Owner' });
+    expect(result.current).toMatchObject({ isLogedIn: true, username: 'ana', role: 'Admin' });
+  });
+
+  it('treats the removed Owner role as signed out', () => {
+    signInAs('Owner');
+    expect(renderHook(() => useAuth()).result.current).toMatchObject({ isLogedIn: false, username: '' });
   });
 
   it('logs out locally even when the request fails', async () => {

@@ -71,6 +71,8 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories
                 .ToListAsync();
         }
 
+        public Task<int> CountOwnedByUserAsync(int ownerId) => _appDbContext.Organisations.CountAsync(o => o.OwnerId == ownerId);
+
         public Task<Organisation?> GetOrganisationByIdAsync(int organisationId)
         {
             var organisation = _appDbContext.Organisations
@@ -191,6 +193,15 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories
         public void RemoveMember(OrganisationMember member) => _appDbContext.OrganisationMembers.Remove(member);
 
         public Task SaveChangesAsync() => _appDbContext.SaveChangesAsync();
+
+        public async Task ExecuteWithUserLockAsync(int userId, Func<Task> action)
+        {
+            await using var transaction = await _appDbContext.Database.BeginTransactionAsync();
+            // Must stay the first statement: MySQL takes the snapshot for later reads only after the lock is granted.
+            await _appDbContext.Database.ExecuteSqlAsync($"SELECT `Id` FROM `User` WHERE `Id` = {userId} FOR UPDATE");
+            await action();
+            await transaction.CommitAsync();
+        }
         #endregion
     }
 }

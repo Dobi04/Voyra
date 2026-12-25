@@ -36,7 +36,7 @@ public class DevelopmentDataSeederTests(ApiFactory api)
             Assert.Equal(Enum.GetValues<Roles>().Order(), users.Select(u => u.Role).Distinct().Order());
 
             var organisations = await db.Organisations.Include(o => o.Members)
-                .Where(o => o.Owner.Username == DevelopmentDataSeeder.OwnerUsername).ToListAsync();
+                .Where(o => o.Owner.Role == Roles.User && o.Owner.Username == DevelopmentDataSeeder.OwnerUsername).ToListAsync();
             Assert.Equal(3, organisations.Count);
             Assert.Equal(Enum.GetValues<OrganisationMemberRole>().Order(),
                 organisations.SelectMany(o => o.Members).Select(m => m.Role).Distinct().Order());

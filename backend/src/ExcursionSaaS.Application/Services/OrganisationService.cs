@@ -13,15 +13,16 @@ namespace ExcursionSaaS.Application.Services
         #region Constants and Constructors
         private readonly IOrganisationRepository _organisationRepository;
         private readonly INotificationRepository _notificationRepository;
-        private readonly IUserRepository _userRepository;
+
+        /// <summary>How many organisations an account may own when it creates one. Admins have no limit.</summary>
+        public const int MaxOwnedOrganisations = 2;
 
         private const string LogoUrlPrefix = "/api/uploads/logos/";
 
-        public OrganisationService(IOrganisationRepository organisationRepository, INotificationRepository notificationRepository, IUserRepository userRepository)
+        public OrganisationService(IOrganisationRepository organisationRepository, INotificationRepository notificationRepository)
         {
             _organisationRepository = organisationRepository;
             _notificationRepository = notificationRepository;
-            _userRepository = userRepository;
         }
         #endregion
 
@@ -148,9 +149,7 @@ namespace ExcursionSaaS.Application.Services
         #region Authorized Methods
         public async Task<OrganisationDetailsDTO> CreateOrganisationAsync(CreateOrganisationDTO createDto, int requesterId, Roles requesterRole)
         {
-            EnsureCanCreate(requesterRole);
             ValidateLogo(createDto.OrganisationLogo);
-            // TODO: limit the number of organisations a user can create based on their plan (later)
             var visibility = ParseVisibility(createDto.Visibility);
             var subscriptionType = ParseSubscriptionType(createDto.SubscriptionType);
             ValidatePricing(subscriptionType, createDto.MonthlyPrice, createDto.YearlyPrice);
@@ -178,8 +177,24 @@ namespace ExcursionSaaS.Application.Services
                 JoinedAt = DateTime.UtcNow
             });
 
-            await _organisationRepository.AddAsync(organisation);
-            await _organisationRepository.SaveChangesAsync();
+            if (requesterRole == Roles.Admin)
+            {
+                await _organisationRepository.AddAsync(organisation);
+                await _organisationRepository.SaveChangesAsync();
+            }
+            else
+            {
+                // The lock makes simultaneous requests of one account wait, so each count includes the previous insert.
+                await _organisationRepository.ExecuteWithUserLockAsync(requesterId, async () =>
+                {
+                    if (await _organisationRepository.CountOwnedByUserAsync(requesterId) >= MaxOwnedOrganisations)
+                        throw new InvalidOperationException(
+                            $"You can own up to {MaxOwnedOrganisations} organisations. Delete one or transfer its ownership before creating another.");
+
+                    await _organisationRepository.AddAsync(organisation);
+                    await _organisationRepository.SaveChangesAsync();
+                });
+            }
 
             return await GetOrganisationByIdAsync(organisation.Id, requesterId);
         }
@@ -256,11 +271,6 @@ namespace ExcursionSaaS.Application.Services
             if (newOwnerMembership == null)
                 throw new InvalidOperationException("The specified user is not a member of this organisation.");
 
-            var newOwner = await _userRepository.FindByIdAsync(newOwnerId)
-                ?? throw new InvalidOperationException("The specified user does not exist.");
-            if (!CanOwnOrganisations(newOwner.Role))
-                throw new InvalidOperationException("The new owner must have the Owner or Admin role.");
-
             var previousOwnerMembership = organisation.Members.FirstOrDefault(m => m.MemberId == organisation.OwnerId);
             if (previousOwnerMembership != null)
             {
@@ -275,14 +285,6 @@ namespace ExcursionSaaS.Application.Services
         #endregion
 
         #region Helper Methods
-        private static void EnsureCanCreate(Roles requesterRole)
-        {
-            if (!CanOwnOrganisations(requesterRole))
-            {
-                throw new UnauthorizedAccessException("You do not have permission to create an organisation.");
-            }
-        }
-
         private static void EnsureCanManage(Organisation organisation, int requesterId, Roles requesterRole)
         {
             if (requesterRole == Roles.Admin)
@@ -293,8 +295,6 @@ namespace ExcursionSaaS.Application.Services
 
             throw new UnauthorizedAccessException("Only administrators and organisation owners can perform this action.");
         }
-
-        private static bool CanOwnOrganisations(Roles role) => role == Roles.Admin || role == Roles.Owner;
 
         private static OrganisationVisibility ParseVisibility(string? visibility)
         {

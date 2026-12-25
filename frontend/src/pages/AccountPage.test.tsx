@@ -8,7 +8,7 @@ import { apiError, renderPage } from '../test/utils';
 import AccountPage from './AccountPage';
 
 const account = {
-  name: 'Ana', surname: 'Anic', username: 'ana', email: 'ana@example.test', role: 'Owner', createdAt: '2026-09-05T10:00:00Z',
+  name: 'Ana', surname: 'Anic', username: 'ana', email: 'ana@example.test', role: 'User', createdAt: '2026-09-05T10:00:00Z',
 };
 
 const open = async () => {
@@ -21,7 +21,7 @@ describe('AccountPage', () => {
   it('shows the details, and lets only the names be edited', async () => {
     await open();
 
-    ['ana', 'ana@example.test', 'Owner'].forEach((text) => expect(screen.getByText(text)).toBeInTheDocument());
+    ['ana', 'ana@example.test', 'User'].forEach((text) => expect(screen.getByText(text)).toBeInTheDocument());
     expect(screen.getByText('Your email address cannot be changed.')).toBeInTheDocument();
     expect(screen.getAllByRole('textbox')).toEqual([screen.getByLabelText('Name'), screen.getByLabelText('Surname')]);
   });

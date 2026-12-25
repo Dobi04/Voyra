@@ -38,9 +38,5 @@ export function getVisibleNavItems(isLoggedIn: boolean, role: string) {
     return navItems;
   }
 
-  if (normalizedRole === 'owner') {
-    return navItems.filter((item) => item.to !== '/admin');
-  }
-
-  return navItems.filter((item) => item.to !== '/admin' && item.to !== '/my-organisations');
+  return navItems.filter((item) => item.to !== '/admin');
 }

@@ -76,7 +76,7 @@ namespace ExcursionSaaS.API.Controllers
         }
 
         [HttpGet("owned")]
-        [Authorize(Roles = "Admin,Owner")]
+        [Authorize]
         public async Task<IActionResult> GetOwnedOrganisations()
         {
             var organisations = await _organisationService.GetOwnedOrganisationsAsync(GetUserId());
@@ -84,7 +84,7 @@ namespace ExcursionSaaS.API.Controllers
         }
 
         [HttpPost]
-        [Authorize(Roles = "Admin,Owner")]
+        [Authorize]
         public async Task<IActionResult> CreateOrganisation(CreateOrganisationDTO createDto)
         {
             try
@@ -99,6 +99,10 @@ namespace ExcursionSaaS.API.Controllers
             catch (ArgumentException ex)
             {
                 return BadRequest(new { message = ex.Message });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Conflict(new { message = ex.Message });
             }
         }
 

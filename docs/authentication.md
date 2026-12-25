@@ -69,13 +69,20 @@ audit log as `PasswordReset`. It does not sign the user in.
   exists. The queue is in memory: if the application stops, the user must request a new code.
 - Emails are sent to the stored address, never to the one from the request.
 
-## Changing roles
+## Account roles
 
-`POST /api/Auth/change-role` lets users switch their own account between `User` and `Owner`, and issues
-a new token. Nobody can assign `Admin` to themselves, and administrators cannot change their own role,
-which prevents accidentally losing the last one.
+The only account roles are `User` and `Admin`. New accounts are `User`, and no endpoint changes a role. Being the
+owner of an organisation is not an account role: see [Organisations](organisations.md#two-kinds-of-role).
 
-No endpoint creates administrators. In development, use the [seed accounts](testing.md). In production,
+There used to be a global `Owner` role, which users gave themselves with `change-role`. The migration
+`RemoveGlobalOwnerRole` turns those accounts into `User` and increases their `SessionVersion`, because their tokens
+still contain the old role. They are signed out and must sign in again. Their organisations stay theirs.
+
+- Apply the migration before starting the new API. The API cannot read an account whose role is still `Owner`, so
+  its login would fail with 500. Docker Compose already uses this order.
+- Rolling back gives `Owner` to every `User` who owns an organisation, because the original roles are not recorded.
+
+In development, use the [seed accounts](testing.md). In production,
 register normally, then set the role directly in the database:
 
 ```sql
@@ -96,6 +103,11 @@ Keep these properties when changing messages or the order of checks.
 
 Limits use a fixed one-minute window per IP address: `auth` allows 10 requests and `api` allows 100. `me` and
 `logout` are excluded. Counters are kept in memory, so each API instance counts separately.
+
+These limits are checked before authentication, so refused requests never reach the database. The user is not known
+at that point, so a limit per account cannot be another policy there. A policy on an action would also replace the
+one on its controller. Logo uploads are therefore limited per account by `LogoUploadLimitFilter`, in addition to
+`api`: see [Organisations](organisations.md#logos).
 
 Behind a reverse proxy, every user appears to have the proxy's address until
 `ForwardedHeaders:KnownProxies` or `ForwardedHeaders:KnownNetworks` is set. The API then accepts

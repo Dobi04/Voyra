@@ -15,7 +15,7 @@ describe('AuthModal', () => {
   const submit = (name: string) => userEvent.click(screen.getAllByRole('button', { name }).at(-1)!);
 
   it('logs in and stores only display data', async () => {
-    vi.spyOn(apiClient, 'post').mockResolvedValue({ data: { username: 'ana', role: 'Owner', token: 'secret' } });
+    vi.spyOn(apiClient, 'post').mockResolvedValue({ data: { username: 'ana', role: 'Admin', token: 'secret' } });
     const onAuthSuccess = renderModal('login');
 
     await userEvent.type(screen.getByLabelText('Username'), 'ana');
@@ -23,7 +23,7 @@ describe('AuthModal', () => {
     await submit('Log in');
 
     await waitFor(() => expect(onAuthSuccess).toHaveBeenCalled());
-    expect({ ...localStorage }).toEqual({ username: 'ana', role: 'Owner' });
+    expect({ ...localStorage }).toEqual({ username: 'ana', role: 'Admin' });
   });
 
   it('shows the API error after a failed login', async () => {

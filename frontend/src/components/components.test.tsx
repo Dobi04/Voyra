@@ -6,19 +6,18 @@ import { getVisibleNavItems } from '../layouts/sidebar/navigation';
 import { signInAs } from '../test/utils';
 import LogoDropzone from './LogoDropzone';
 import { Pagination } from './Pagination';
-import { RequireAdmin, RequireAdminOrOwner, RequireAuth } from './ProtectedRoute';
+import { RequireAdmin, RequireAuth } from './ProtectedRoute';
 
 describe('route guards', () => {
   it.each([
-    ['nobody', [false, false, false]],
-    ['User', [true, false, false]],
-    ['Owner', [true, true, false]],
-    ['Admin', [true, true, true]],
-    ['Unknown', [false, false, false]],
+    ['nobody', [false, false]],
+    ['User', [true, false]],
+    ['Admin', [true, true]],
+    ['Owner', [false, false]], // Removed role, still stored in some browsers.
   ])('%s', (role, allowed) => {
     if (role !== 'nobody') signInAs(role);
 
-    [RequireAuth, RequireAdminOrOwner, RequireAdmin].forEach((Guard, index) => {
+    [RequireAuth, RequireAdmin].forEach((Guard, index) => {
       const { unmount } = render(
         <MemoryRouter initialEntries={['/secret']}>
           <Routes>
@@ -37,9 +36,8 @@ it('navigation shows only the pages a role can open', () => {
   const paths = (loggedIn: boolean, role: string) => getVisibleNavItems(loggedIn, role).map((item) => item.to);
 
   expect(paths(false, 'Admin')).toEqual(['/']);
-  expect(paths(true, 'User')).not.toContain('/my-organisations');
-  expect(paths(true, 'Owner')).toContain('/my-organisations');
-  expect(paths(true, 'Owner')).not.toContain('/admin');
+  expect(paths(true, 'User')).toContain('/my-organisations');
+  expect(paths(true, 'User')).not.toContain('/admin');
   expect(paths(true, 'Admin')).toContain('/admin');
 });
 

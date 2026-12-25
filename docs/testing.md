@@ -2,7 +2,7 @@
 
 ## Test accounts
 
-In development, the API can create one account for each role at startup. With Docker, set `Seed__Enabled` and
+In development, the API can create accounts for every role at startup. With Docker, set `Seed__Enabled` and
 `Seed__Password` in `.env`. Without Docker, add this to
 `backend/src/ExcursionSaaS.API/appsettings.Development.json`, with a password of your choice:
 
@@ -18,13 +18,15 @@ Apply migrations, start the API and sign in with that password:
 | Username | Account role | Organisation role |
 | --- | --- | --- |
 | `seed-admin` | Admin | None |
-| `seed-owner` | Owner | Owner of all three seed organisations |
+| `seed-owner` | User | Owner of all three seed organisations |
 | `seed-user` | User | Participant in Seed Free Tours |
 | `seed-driver` | User | Driver in Seed Free Tours |
 
 The organisations cover the main cases: **Seed Free Tours** (public, free), **Seed Paid Tours**
 (public, paid) and **Seed Private Club** (private).
 
+- To try creating organisations, use `seed-user`, which owns none and may create 2. `seed-owner` is already above the
+  limit, so it is always refused, and `seed-admin` has no limit.
 - Seeding runs only when the environment is `Development`, whatever the settings say.
 - It adds missing records and never resets existing ones. After changing `Seed:Password`, delete the seed
   organisations and accounts to create them again.
@@ -40,7 +42,7 @@ npm --prefix frontend test
 | Suite | Covers |
 | --- | --- |
 | `backend/tests/.../Unit` | Business rules, permissions, tokens, hashing, logo checks |
-| `backend/tests/.../Integration` | The real HTTP API with MySQL: cookies, authorization, queries, audit log, rate limits, seeding |
+| `backend/tests/.../Integration` | The real HTTP API with MySQL: cookies, authorization, queries, audit log, limits, seeding, the role migration |
 | `frontend/src/**/*.test.ts(x)` | Hooks, API client, route guards, forms and main pages |
 
 ### Integration tests

@@ -82,7 +82,7 @@ public async Task<IActionResult> Action(SomeDTO dto)
 
 - Entiteti u `Domain/Entities` su čisti POCO — bez EF/Infrastructure zavisnosti.
 - String properties inicijalizuj sa `= string.Empty;` umesto null-a.
-- Enume drži u `Domain/Enums` (npr. `Roles { Admin = 0, User = 1, Owner = 2 }`).
+- Enume drži u `Domain/Enums` (npr. `Roles { Admin = 0, User = 1 }`).
 
 ### Infrastructure / EF Core
 

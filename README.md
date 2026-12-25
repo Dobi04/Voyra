@@ -136,7 +136,7 @@ and password must match `MYSQL_PORT` and `MYSQL_APP_PASSWORD` in `.env`.
 }
 ```
 
-You can generate a JWT key with `openssl rand -base64 48`. To get a ready-made account for each role, see
+You can generate a JWT key with `openssl rand -base64 48`. To get ready-made accounts for each role, see
 [Test accounts](docs/testing.md#test-accounts).
 
 ### 4. Apply migrations and run the API
@@ -218,7 +218,7 @@ All routes start with `/api`. Swagger documents the request and response bodies.
 | `GET`, `PUT /Account` | Signed in; own account only |
 | `GET /Organisation`, `/Organisation/top`, `/Organisation/{id}` | Public; private organisations are visible to members only |
 | `GET /Organisation/joined`, `POST /Organisation/{id}/join`, `DELETE /Organisation/{id}/leave` | Signed in |
-| `GET /Organisation/owned`, `POST /Organisation`, `POST /Organisation/logo` | Owner or Admin role |
+| `GET /Organisation/owned`, `POST /Organisation`, `POST /Organisation/logo` | Signed in; a user can own up to 2 organisations when creating one, and upload 10 logos per hour |
 | `PUT`, `DELETE /Organisation/{id}`, `DELETE /Organisation/{id}/members/{memberId}`, `POST /Organisation/{id}/promote/{memberId}` | That organisation's owner, or Admin |
 | `GET /AuditLog`, `/AuditLog/entity/{entityName}/{entityId}` | Admin |
 

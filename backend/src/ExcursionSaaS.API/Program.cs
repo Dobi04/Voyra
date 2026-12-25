@@ -155,6 +155,7 @@ builder.Services.AddAuthorization();
 #endregion
 
 #region Rate Limiting
+builder.Services.AddSingleton<LogoUploadLimitFilter>();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -213,6 +214,7 @@ app.UseStaticFiles(new StaticFileOptions
     OnPrepareResponse = context =>
         context.Context.Response.Headers["X-Content-Type-Options"] = "nosniff"
 });
+// Before authentication, so requests over the limit per IP address never reach the database.
 app.UseRateLimiter();
 
 app.UseAuthentication();

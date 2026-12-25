@@ -7,10 +7,9 @@ function normalizeRole(role: string | null | undefined) {
 
 export function RequireAuth() {
   const outletContext = useOutletContext();
-  const { isLogedIn, role } = useAuth();
-  const normalizedRole = normalizeRole(role);
+  const { isLogedIn } = useAuth();
 
-  if (!isLogedIn || !['user', 'admin', 'owner'].includes(normalizedRole)) {
+  if (!isLogedIn) {
     return <Navigate to="/" replace />;
   }
 
@@ -23,18 +22,6 @@ export function RequireAdmin() {
   const normalizedRole = normalizeRole(role);
 
   if (!isLogedIn || normalizedRole !== 'admin') {
-    return <Navigate to="/" replace />;
-  }
-
-  return <Outlet context={outletContext} />;
-}
-
-export function RequireAdminOrOwner() {
-  const outletContext = useOutletContext();
-  const { isLogedIn, role } = useAuth();
-  const normalizedRole = normalizeRole(role);
-
-  if (!isLogedIn || !['admin', 'owner'].includes(normalizedRole)) {
     return <Navigate to="/" replace />;
   }
 

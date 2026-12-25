@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiClient } from '../api/client';
 
-function getStoredUsername() {
-  return localStorage.getItem('username') || '';
-}
+const accountRoles = ['User', 'Admin'];
 
 function getStoredRole() {
   return localStorage.getItem('role') || 'User';
+}
+
+/** A role that no longer exists, such as Owner, belongs to a session that the API refuses, so it counts as signed out. */
+function getStoredUsername() {
+  return accountRoles.includes(getStoredRole()) ? localStorage.getItem('username') || '' : '';
 }
 
 export function useAuth() {

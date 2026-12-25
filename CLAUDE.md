@@ -87,6 +87,8 @@ disagrees with this file or the code, it is out of date: for example, on the tok
 - `master` is stable and `development` is the integration branch. Never push directly to either.
 - Branch from `development` as `feature/*`, `fix/*`, `docs/*` or `chore/*`, and open the pull
   request into `development`. Only releases go from `development` to `master`.
+- Work in the main repository folder and divide the work by branches. Do not create Git worktrees. Before
+  switching branches, check that there are no uncommitted changes from other work.
 - Keep one topic per branch. Use Conventional Commits: `fix(backend): ...`.
 - Keep commits small and meaningful, with one purpose each. Split larger work by functionality, and put
   documentation and tests in their own commits. Every commit should still build.

@@ -67,12 +67,12 @@ public class AuthServiceTests
     [Fact]
     public async Task Login_returns_token_and_audits_success()
     {
-        AddUser(Roles.Owner);
+        AddUser(Roles.Admin);
 
         var result = await _service.LoginAsync(new LogInDTO { Username = "ana", Password = "password1" });
 
-        Assert.Equal("token:Owner", result.Token);
-        Assert.Equal("Owner", result.Role);
+        Assert.Equal("token:Admin", result.Token);
+        Assert.Equal("Admin", result.Role);
         await _audit.Received(1).AddAsync(Arg.Is<AuditLog>(a => a.Action == AuditAction.Login && a.UserId == 7));
     }
 
@@ -243,46 +243,5 @@ public class AuthServiceTests
 
         Assert.Equal(unknown.Message, limited.Message);
         await ShouldNotSendEmail();
-    }
-
-    [Theory]
-    [InlineData(Roles.User, "Owner", Roles.Owner)]
-    [InlineData(Roles.Owner, "user", Roles.User)]
-    public async Task ChangeRole_switches_between_user_and_owner(Roles current, string requested, Roles expected)
-    {
-        var user = AddUser(current);
-
-        var result = await _service.ChangeRoleAsync(7, requested);
-
-        Assert.Equal(expected, user.Role);
-        Assert.Equal($"token:{expected}", result.Token);
-    }
-
-    [Theory]
-    [InlineData(Roles.User, "Admin")]
-    [InlineData(Roles.Owner, "admin")]
-    [InlineData(Roles.User, "0")]
-    [InlineData(Roles.User, " Admin ")]
-    [InlineData(Roles.User, "User,Admin")]
-    [InlineData(Roles.User, "99")]
-    [InlineData(Roles.User, "Nonsense")]
-    public async Task ChangeRole_never_grants_admin_or_unknown_roles(Roles current, string requested)
-    {
-        var user = AddUser(current);
-
-        try { await _service.ChangeRoleAsync(7, requested); }
-        catch (InvalidOperationException) { }
-
-        Assert.NotEqual(Roles.Admin, user.Role);
-        Assert.True(Enum.IsDefined(user.Role));
-    }
-
-    [Fact]
-    public async Task ChangeRole_does_not_let_an_admin_demote_themselves()
-    {
-        var admin = AddUser(Roles.Admin);
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.ChangeRoleAsync(7, "User"));
-        Assert.Equal(Roles.Admin, admin.Role);
     }
 }

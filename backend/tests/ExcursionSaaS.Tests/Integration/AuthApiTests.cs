@@ -66,34 +66,6 @@ public class AuthApiTests(ApiFactory api)
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
-    [MySqlTheory]
-    [InlineData("Admin")]
-    [InlineData("admin")]
-    [InlineData("0")]
-    public async Task Users_cannot_make_themselves_admin(string requested)
-    {
-        foreach (var role in new[] { Roles.User, Roles.Owner })
-        {
-            var (client, user) = await api.SignInAsync(role);
-
-            var response = await client.PostAsJsonAsync("/api/Auth/change-role", new { role = requested });
-
-            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-            Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/AuditLog")).StatusCode);
-            await api.WithDbAsync(async db => Assert.Equal(role, (await db.Users.SingleAsync(u => u.Id == user.Id)).Role));
-        }
-    }
-
-    [MySqlFact]
-    public async Task User_can_become_owner()
-    {
-        var (client, user) = await api.SignInAsync(Roles.User);
-
-        (await client.PostAsJsonAsync("/api/Auth/change-role", new { role = "Owner" })).EnsureSuccessStatusCode();
-
-        await api.WithDbAsync(async db => Assert.Equal(Roles.Owner, (await db.Users.SingleAsync(u => u.Id == user.Id)).Role));
-    }
-
     [MySqlFact]
     public async Task Auth_endpoints_are_limited_to_ten_requests_per_minute()
     {

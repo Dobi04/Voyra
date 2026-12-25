@@ -16,7 +16,7 @@ public class SecurityTests
             ["Jwt:ExpirationMinutes"] = expiration
         }).Build());
 
-    private static readonly User Ana = new() { Id = 7, Username = "ana", Email = "ana@example.test", Role = Roles.Owner };
+    private static readonly User Ana = new() { Id = 7, Username = "ana", Email = "ana@example.test", Role = Roles.Admin };
 
     [Fact]
     public void Token_carries_identity_role_and_expiry()
@@ -24,7 +24,7 @@ public class SecurityTests
         var token = new JwtSecurityTokenHandler().ReadJwtToken(Generator("30").GenerateToken(Ana));
 
         Assert.Equal("7", token.Claims.Single(c => c.Type == ClaimTypes.NameIdentifier).Value);
-        Assert.Equal("Owner", token.Claims.Single(c => c.Type == ClaimTypes.Role).Value);
+        Assert.Equal("Admin", token.Claims.Single(c => c.Type == ClaimTypes.Role).Value);
         Assert.Equal("issuer", token.Issuer);
         Assert.InRange(token.ValidTo, DateTime.UtcNow.AddMinutes(29), DateTime.UtcNow.AddMinutes(31));
     }

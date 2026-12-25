@@ -87,29 +87,6 @@ namespace ExcursionSaaS.API.Controllers
             return Ok(new { message = "Logged out successfully." });
         }
 
-        [HttpPost("change-role")]
-        [Authorize]
-        public async Task<ActionResult> ChangeRole(ChangeRoleDTO dto)
-        {
-            try
-            {
-                var userId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)
-                    ?? throw new UnauthorizedAccessException("User ID claim not found"));
-                var result = await _authService.ChangeRoleAsync(userId, dto.Role);
-                SetAuthCookie(result.Token);
-                result.Token = string.Empty;
-                return Ok(result);
-            }
-            catch (InvalidOperationException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
-            catch (UnauthorizedAccessException ex)
-            {
-                return Unauthorized(new { message = ex.Message });
-            }
-        }
-
         [HttpPost("verify-email")]
         public async Task<IActionResult> VerifyEmail(VerifyEmailDto dto)
         {

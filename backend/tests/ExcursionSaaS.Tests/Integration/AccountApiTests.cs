@@ -23,7 +23,6 @@ public class AccountApiTests(ApiFactory api)
 
     [MySqlTheory]
     [InlineData(Roles.User)]
-    [InlineData(Roles.Owner)]
     [InlineData(Roles.Admin)]
     public async Task Every_role_sees_its_own_account_without_secrets(Roles role)
     {

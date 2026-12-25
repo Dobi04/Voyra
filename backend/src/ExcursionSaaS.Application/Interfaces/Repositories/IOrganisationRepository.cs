@@ -11,6 +11,7 @@ public interface IOrganisationRepository
     Task<List<OrganisationSummaryProjectionDTO>> GetPublicActiveByCordinatesAsync(double latitude, double longitude, int count);
     Task<List<JoinedOrganisationProjectionDTO>> GetMembershipsByUserAsync(int memberId);
     Task<List<OrganisationSummaryProjectionDTO>> GetOwnedByUserAsync(int ownerId);
+    Task<int> CountOwnedByUserAsync(int ownerId);
     Task<(List<OrganisationSummaryProjectionDTO> Items, int TotalCount)> GetPagedAsync(string? search, string? type, int page, int pageSize);
     #endregion
 
@@ -20,5 +21,10 @@ public interface IOrganisationRepository
     void Remove(Organisation organisation);
     void RemoveMember(OrganisationMember member);
     Task SaveChangesAsync();
+    /// <summary>
+    /// Runs the action in a transaction that first locks the user's row, so actions for the same user run one
+    /// at a time. The transaction is rolled back if the action throws.
+    /// </summary>
+    Task ExecuteWithUserLockAsync(int userId, Func<Task> action);
     #endregion
 }

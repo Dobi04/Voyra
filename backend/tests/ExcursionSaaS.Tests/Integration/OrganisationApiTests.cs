@@ -32,7 +32,7 @@ public class OrganisationApiTests(ApiFactory api)
     [MySqlFact]
     public async Task Anonymous_visitors_can_browse_but_not_act()
     {
-        var (owner, _) = await api.SignInAsync(Roles.Owner);
+        var (owner, _) = await api.SignInAsync(Roles.User);
         var id = await Create(owner, Body(NewName()));
         var visitor = api.CreateApiClient();
 
@@ -49,7 +49,7 @@ public class OrganisationApiTests(ApiFactory api)
     [MySqlFact]
     public async Task Membership_lifecycle()
     {
-        var (owner, ownerUser) = await api.SignInAsync(Roles.Owner);
+        var (owner, ownerUser) = await api.SignInAsync(Roles.User);
         var (member, memberUser) = await api.SignInAsync(Roles.User);
         var id = await Create(owner, Body(NewName(), plan: "Paid", monthlyPrice: 10));
 
@@ -69,13 +69,13 @@ public class OrganisationApiTests(ApiFactory api)
     [MySqlFact]
     public async Task Only_the_owner_or_an_admin_can_change_or_delete()
     {
-        var (owner, _) = await api.SignInAsync(Roles.Owner);
-        var (otherOwner, _) = await api.SignInAsync(Roles.Owner);
+        var (owner, _) = await api.SignInAsync(Roles.User);
+        var (otherOwner, _) = await api.SignInAsync(Roles.User);
         var (admin, _) = await api.SignInAsync(Roles.Admin);
         var (user, _) = await api.SignInAsync(Roles.User);
         var id = await Create(owner, Body(NewName()));
 
-        await AssertStatus(HttpStatusCode.Forbidden, user.PostAsJsonAsync("/api/Organisation", Body(NewName())));
+        await AssertStatus(HttpStatusCode.Forbidden, user.DeleteAsync($"/api/Organisation/{id}"));
         await AssertStatus(HttpStatusCode.Forbidden, otherOwner.PutAsJsonAsync($"/api/Organisation/{id}", Body(NewName())));
         await AssertStatus(HttpStatusCode.Forbidden, otherOwner.DeleteAsync($"/api/Organisation/{id}"));
         await AssertStatus(HttpStatusCode.NoContent, owner.PutAsJsonAsync($"/api/Organisation/{id}", Body(NewName())));
@@ -87,7 +87,7 @@ public class OrganisationApiTests(ApiFactory api)
     [MySqlFact]
     public async Task Private_organisations_stay_private()
     {
-        var (owner, _) = await api.SignInAsync(Roles.Owner);
+        var (owner, _) = await api.SignInAsync(Roles.User);
         var (stranger, _) = await api.SignInAsync(Roles.User);
         var name = NewName();
         var id = await Create(owner, Body(name, visibility: "Private", latitude: 1, longitude: 1));
@@ -103,8 +103,8 @@ public class OrganisationApiTests(ApiFactory api)
     [MySqlFact]
     public async Task Ownership_transfer()
     {
-        var (owner, _) = await api.SignInAsync(Roles.Owner);
-        var (next, nextUser) = await api.SignInAsync(Roles.Owner);
+        var (owner, _) = await api.SignInAsync(Roles.User);
+        var (next, nextUser) = await api.SignInAsync(Roles.User);
         var id = await Create(owner, Body(NewName()));
         await next.PostAsync($"/api/Organisation/{id}/join", null);
 
@@ -117,7 +117,7 @@ public class OrganisationApiTests(ApiFactory api)
     [MySqlFact]
     public async Task Search_filters_and_pages()
     {
-        var (owner, _) = await api.SignInAsync(Roles.Owner);
+        var (owner, _) = await api.SignInAsync(Roles.Admin); // Admins may create more than two.
         var marker = NewName();
         foreach (var suffix in new[] { "a", "b", "c" })
             await Create(owner, Body($"{marker} {suffix}", type: suffix == "c" ? "Museum" : "Hiking"));
@@ -134,7 +134,7 @@ public class OrganisationApiTests(ApiFactory api)
     [MySqlFact]
     public async Task Nearest_organisations_come_first_with_a_realistic_distance()
     {
-        var (owner, _) = await api.SignInAsync(Roles.Owner);
+        var (owner, _) = await api.SignInAsync(Roles.User);
         var noviSad = NewName();
         var nis = NewName();
         await Create(owner, Body(nis, latitude: 43.3209, longitude: 21.8958));
@@ -153,8 +153,7 @@ public class OrganisationApiTests(ApiFactory api)
     [MySqlFact]
     public async Task Logo_upload_accepts_images_only_and_serves_them_safely()
     {
-        var (owner, _) = await api.SignInAsync(Roles.Owner);
-        var (user, _) = await api.SignInAsync(Roles.User);
+        var (owner, _) = await api.SignInAsync(Roles.User);
         static MultipartFormDataContent File(byte[] content)
         {
             var file = new ByteArrayContent(content);
@@ -163,7 +162,6 @@ public class OrganisationApiTests(ApiFactory api)
         }
         byte[] png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
-        await AssertStatus(HttpStatusCode.Forbidden, user.PostAsync("/api/Organisation/logo", File(png)));
         await AssertStatus(HttpStatusCode.BadRequest, owner.PostAsync("/api/Organisation/logo", File("<script>"u8.ToArray())));
 
         var response = await owner.PostAsync("/api/Organisation/logo", File(png));
@@ -178,7 +176,7 @@ public class OrganisationApiTests(ApiFactory api)
     [MySqlFact]
     public async Task Changes_are_audited_and_visible_only_to_admins()
     {
-        var (owner, ownerUser) = await api.SignInAsync(Roles.Owner);
+        var (owner, ownerUser) = await api.SignInAsync(Roles.User);
         var (admin, _) = await api.SignInAsync(Roles.Admin);
         var id = await Create(owner, Body(NewName()));
         await owner.DeleteAsync($"/api/Organisation/{id}");

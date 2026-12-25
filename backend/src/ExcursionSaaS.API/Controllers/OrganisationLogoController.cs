@@ -22,7 +22,7 @@ namespace ExcursionSaaS.API.Controllers
 
         #region Endpoints
         [HttpPost]
-        [Authorize(Roles = "Admin,Owner")]
+        [Authorize]
         [ServiceFilter<LogoUploadLimitFilter>]
         [RequestSizeLimit(3 * 1024 * 1024)]
         public async Task<IActionResult> UploadLogo(IFormFile file, CancellationToken cancellationToken)

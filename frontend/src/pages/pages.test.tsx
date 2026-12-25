@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { apiClient } from '../api/client';
@@ -8,29 +8,12 @@ import OrganisationDetailsPage from './OrganisationDetailsPage';
 import PaymentsPage from './PaymentsPage';
 
 describe('PaymentsPage', () => {
-  it.each(['User', 'Owner', 'Admin'])('never offers the Admin role to %s', (role) => {
+  it.each(['User', 'Admin'])('says that payments are not ready and offers no actions to %s', (role) => {
     signInAs(role);
     renderPage(<PaymentsPage />);
-    expect(screen.queryByRole('button', { name: /admin/i })).not.toBeInTheDocument();
-    expect(screen.queryAllByRole('button')).toHaveLength(role === 'Admin' ? 0 : 2);
-  });
-
-  it('says that payments are not ready and that the role buttons are a demonstration', () => {
-    signInAs('User');
-    renderPage(<PaymentsPage />);
     expect(screen.getByText('Coming soon')).toBeInTheDocument();
-    expect(screen.getByText(/only here to demonstrate how roles work/)).toBeInTheDocument();
-  });
-
-  it('switches to Owner', async () => {
-    signInAs('User');
-    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: { username: 'ana', role: 'Owner' } });
-    renderPage(<PaymentsPage />);
-
-    await userEvent.click(screen.getByRole('button', { name: 'Become Organizer' }));
-
-    expect(await screen.findByText('Current role: Owner')).toBeInTheDocument();
-    expect(post).toHaveBeenCalledWith('/api/Auth/change-role', { role: 'Owner' });
+    expect(screen.queryByText(/role/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 });
 
@@ -79,10 +62,18 @@ describe('OrganisationDetailsPage', () => {
 });
 
 describe('MyOrganisationsPage', () => {
-  it('shows the empty state', async () => {
+  it('offers to create the first organisation when empty and shows why creating was refused', async () => {
     vi.spyOn(apiClient, 'get').mockResolvedValue({ data: [] });
+    vi.spyOn(apiClient, 'post').mockRejectedValue(apiError(409, { message: 'You can own up to 2 organisations.' }));
     renderPage(<MyOrganisationsPage />);
-    expect(await screen.findByText('No organisations you created yet.')).toBeInTheDocument();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Create your first organisation' }));
+    const dialog = within(screen.getByRole('dialog'));
+    await userEvent.type(dialog.getByLabelText('Name'), 'Tours');
+    await userEvent.type(dialog.getByLabelText('Description'), 'About');
+    await userEvent.click(dialog.getByRole('button', { name: 'Create organisation' }));
+
+    expect(await dialog.findByText('You can own up to 2 organisations.')).toBeInTheDocument();
   });
 
   it('shows a loading error', async () => {

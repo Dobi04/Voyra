@@ -1,3 +1,4 @@
+using ExcursionSaaS.Domain.Enums.Organisations;
 using ExcursionSaaS.Domain.Enums.Users;
 using Microsoft.EntityFrameworkCore;
 using System.Net;
@@ -16,6 +17,15 @@ public class OrganisationApiTests(ApiFactory api)
         organisationName = name, organisationDescription = "About", organisationLogo = "", visibility, type,
         subscriptionType = plan, monthlyPrice, latitude, longitude
     };
+
+    private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+
+    private static MultipartFormDataContent LogoFile(byte[] content)
+    {
+        var file = new ByteArrayContent(content);
+        file.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        return new MultipartFormDataContent { { file, "file", "../../logo.png" } };
+    }
 
     private static string NewName() => $"Org {Guid.NewGuid():N}";
 
@@ -41,6 +51,8 @@ public class OrganisationApiTests(ApiFactory api)
         await AssertStatus(HttpStatusCode.Unauthorized, visitor.GetAsync("/api/Organisation/joined"));
         await AssertStatus(HttpStatusCode.Unauthorized, visitor.GetAsync("/api/Organisation/owned"));
         await AssertStatus(HttpStatusCode.Unauthorized, visitor.PostAsJsonAsync("/api/Organisation", Body(NewName())));
+        await AssertStatus(HttpStatusCode.Unauthorized, visitor.PostAsync("/api/Organisation/logo", LogoFile(Png)));
+        await AssertStatus(HttpStatusCode.Unauthorized, visitor.PostAsync($"/api/Organisation/{id}/promote/1", null));
         await AssertStatus(HttpStatusCode.Unauthorized, visitor.PutAsJsonAsync($"/api/Organisation/{id}", Body(NewName())));
         await AssertStatus(HttpStatusCode.Unauthorized, visitor.DeleteAsync($"/api/Organisation/{id}"));
         await AssertStatus(HttpStatusCode.Unauthorized, visitor.PostAsync($"/api/Organisation/{id}/join", null));
@@ -75,6 +87,8 @@ public class OrganisationApiTests(ApiFactory api)
         var (user, _) = await api.SignInAsync(Roles.User);
         var id = await Create(owner, Body(NewName()));
 
+        await Create(otherOwner, Body(NewName()));
+        await AssertStatus(HttpStatusCode.Forbidden, user.PutAsJsonAsync($"/api/Organisation/{id}", Body(NewName())));
         await AssertStatus(HttpStatusCode.Forbidden, user.DeleteAsync($"/api/Organisation/{id}"));
         await AssertStatus(HttpStatusCode.Forbidden, otherOwner.PutAsJsonAsync($"/api/Organisation/{id}", Body(NewName())));
         await AssertStatus(HttpStatusCode.Forbidden, otherOwner.DeleteAsync($"/api/Organisation/{id}"));
@@ -101,6 +115,68 @@ public class OrganisationApiTests(ApiFactory api)
     }
 
     [MySqlFact]
+    public async Task A_user_creates_up_to_the_limit_and_frees_a_place_by_deleting()
+    {
+        var (user, account) = await api.SignInAsync(Roles.User);
+        Assert.Empty((await user.GetFromJsonAsync<JsonElement>("/api/Organisation/owned")).EnumerateArray());
+
+        var first = await Create(user, Body(NewName()));
+        await Create(user, Body(NewName()));
+
+        var refused = await user.PostAsJsonAsync("/api/Organisation", Body(NewName()));
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.StartsWith("You can own up to 2 organisations.",
+            (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("message").GetString());
+        Assert.Equal(2, (await user.GetFromJsonAsync<JsonElement>("/api/Organisation/owned")).GetArrayLength());
+
+        await AssertStatus(HttpStatusCode.NoContent, user.DeleteAsync($"/api/Organisation/{first}"));
+        var created = await Create(user, Body(NewName()));
+        await api.WithDbAsync(async db =>
+        {
+            var organisation = await db.Organisations.Include(o => o.Members).SingleAsync(o => o.Id == created);
+            Assert.Equal((account.Id, OrganisationStatus.Active), (organisation.OwnerId, organisation.Status));
+            Assert.Equal(OrganisationMemberRole.Owner, Assert.Single(organisation.Members).Role);
+        });
+    }
+
+    [MySqlFact]
+    public async Task Simultaneous_requests_cannot_exceed_the_limit()
+    {
+        var (user, account) = await api.SignInAsync(Roles.User);
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 10)
+            .Select(_ => user.PostAsJsonAsync("/api/Organisation", Body(NewName()))));
+
+        Assert.Equal(2, responses.Count(r => r.StatusCode == HttpStatusCode.Created));
+        Assert.Equal(8, responses.Count(r => r.StatusCode == HttpStatusCode.Conflict));
+        await api.WithDbAsync(async db => Assert.Equal(2, await db.Organisations.CountAsync(o => o.OwnerId == account.Id)));
+    }
+
+    [MySqlFact]
+    public async Task Admins_have_no_limit()
+    {
+        var (admin, _) = await api.SignInAsync(Roles.Admin);
+        for (var i = 0; i < 3; i++)
+            await Create(admin, Body(NewName()));
+    }
+
+    [MySqlFact]
+    public async Task Receiving_ownership_may_exceed_the_limit_but_then_creating_is_refused()
+    {
+        var (owner, _) = await api.SignInAsync(Roles.User);
+        var (next, nextUser) = await api.SignInAsync(Roles.User);
+        var id = await Create(owner, Body(NewName()));
+        await Create(next, Body(NewName()));
+        await Create(next, Body(NewName()));
+        await next.PostAsync($"/api/Organisation/{id}/join", null);
+
+        await AssertStatus(HttpStatusCode.OK, owner.PostAsync($"/api/Organisation/{id}/promote/{nextUser.Id}", null));
+
+        Assert.Equal(3, (await next.GetFromJsonAsync<JsonElement>("/api/Organisation/owned")).GetArrayLength());
+        await AssertStatus(HttpStatusCode.Conflict, next.PostAsJsonAsync("/api/Organisation", Body(NewName())));
+    }
+
+    [MySqlFact]
     public async Task Ownership_transfer()
     {
         var (owner, _) = await api.SignInAsync(Roles.User);
@@ -108,6 +184,7 @@ public class OrganisationApiTests(ApiFactory api)
         var id = await Create(owner, Body(NewName()));
         await next.PostAsync($"/api/Organisation/{id}/join", null);
 
+        await AssertStatus(HttpStatusCode.Forbidden, next.PostAsync($"/api/Organisation/{id}/promote/{nextUser.Id}", null));
         await AssertStatus(HttpStatusCode.OK, owner.PostAsync($"/api/Organisation/{id}/promote/{nextUser.Id}", null));
 
         await AssertStatus(HttpStatusCode.Forbidden, owner.DeleteAsync($"/api/Organisation/{id}"));
@@ -154,23 +231,52 @@ public class OrganisationApiTests(ApiFactory api)
     public async Task Logo_upload_accepts_images_only_and_serves_them_safely()
     {
         var (owner, _) = await api.SignInAsync(Roles.User);
-        static MultipartFormDataContent File(byte[] content)
-        {
-            var file = new ByteArrayContent(content);
-            file.Headers.ContentType = new MediaTypeHeaderValue("image/png");
-            return new MultipartFormDataContent { { file, "file", "../../logo.png" } };
-        }
-        byte[] png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
-        await AssertStatus(HttpStatusCode.BadRequest, owner.PostAsync("/api/Organisation/logo", File("<script>"u8.ToArray())));
+        await AssertStatus(HttpStatusCode.BadRequest, owner.PostAsync("/api/Organisation/logo", LogoFile("<script>"u8.ToArray())));
 
-        var response = await owner.PostAsync("/api/Organisation/logo", File(png));
+        var response = await owner.PostAsync("/api/Organisation/logo", LogoFile(Png));
         var url = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("url").GetString()!;
         Assert.Matches("^/api/uploads/logos/[0-9a-f]{32}\\.png$", url);
 
         var served = await api.CreateApiClient().GetAsync(url);
-        Assert.Equal(png, await served.Content.ReadAsByteArrayAsync());
+        Assert.Equal(Png, await served.Content.ReadAsByteArrayAsync());
         Assert.Equal("nosniff", Assert.Single(served.Headers.GetValues("X-Content-Type-Options")));
+    }
+
+    [MySqlTheory]
+    [InlineData(Roles.User)]
+    [InlineData(Roles.Admin)]
+    public async Task Logo_uploads_are_limited_per_account_and_failures_count(Roles role)
+    {
+        var (client, _) = await api.SignInAsync(role);
+        for (var i = 0; i < 5; i++)
+        {
+            await AssertStatus(HttpStatusCode.OK, client.PostAsync("/api/Organisation/logo", LogoFile(Png)));
+            await AssertStatus(HttpStatusCode.BadRequest, client.PostAsync("/api/Organisation/logo", LogoFile("<script>"u8.ToArray())));
+        }
+
+        // Another IP address does not help: the limit follows the account.
+        var elsewhere = api.CreateApiClient();
+        elsewhere.DefaultRequestHeaders.Add("Cookie", client.DefaultRequestHeaders.GetValues("Cookie"));
+        var refused = await elsewhere.PostAsync("/api/Organisation/logo", LogoFile(Png));
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+        Assert.StartsWith("You can upload up to 10 logos per hour.",
+            (await refused.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("message").GetString());
+
+        await AssertStatus(HttpStatusCode.OK, client.GetAsync("/api/Organisation/owned"));
+        var (other, _) = await api.SignInAsync(Roles.User);
+        await AssertStatus(HttpStatusCode.OK, other.PostAsync("/api/Organisation/logo", LogoFile(Png)));
+    }
+
+    [MySqlFact]
+    public async Task Logo_uploads_keep_the_limit_per_ip_address_before_authentication()
+    {
+        var visitor = api.CreateApiClient();
+        for (var i = 0; i < 100; i++)
+            await AssertStatus(HttpStatusCode.Unauthorized, visitor.PostAsync("/api/Organisation/logo", LogoFile(Png)));
+
+        // 429 instead of 401: the request was refused before authentication.
+        await AssertStatus(HttpStatusCode.TooManyRequests, visitor.PostAsync("/api/Organisation/logo", LogoFile(Png)));
     }
 
     [MySqlFact]

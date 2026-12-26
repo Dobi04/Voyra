@@ -43,10 +43,40 @@ public sealed class FakeEmailSender : IEmailSender
 {
     public ConcurrentDictionary<string, string> LastBody { get; } = new();
 
+    /// <summary>Sending to these addresses fails, as if the mail server were down. The value counts the attempts.</summary>
+    public ConcurrentDictionary<string, int> Failing { get; } = new();
+
     public Task SendEmailAsync(string toEmail, string subject, string htmlBody)
     {
+        if (Failing.ContainsKey(toEmail))
+        {
+            Failing.AddOrUpdate(toEmail, 1, (_, attempts) => attempts + 1);
+            throw new InvalidOperationException("The mail server is not available.");
+        }
+
         LastBody[toEmail] = htmlBody;
         return Task.CompletedTask;
+    }
+
+    /// <summary>Emails are sent in the background, after the response.</summary>
+    public async Task<string> WaitForAsync(string address, string expected)
+    {
+        await WaitUntilAsync(() => LastBody.TryGetValue(address, out var body) && body.Contains(expected),
+            $"No email with '{expected}' arrived.");
+        return LastBody[address];
+    }
+
+    public Task WaitForFailureAsync(string address) =>
+        WaitUntilAsync(() => Failing[address] > 0, "Nothing tried to send the email.");
+
+    private static async Task WaitUntilAsync(Func<bool> condition, string error)
+    {
+        for (var i = 0; i < 100; i++)
+        {
+            if (condition()) return;
+            await Task.Delay(50);
+        }
+        throw new TimeoutException(error);
     }
 }
 

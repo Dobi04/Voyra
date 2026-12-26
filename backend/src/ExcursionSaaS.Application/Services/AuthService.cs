@@ -25,7 +25,7 @@ public class AuthService : IAuthServices
     private readonly IUserRepository _userRepository;
     private readonly IJwtTokenGenerator _jwtTokenGenerator;
     private readonly IPasswordHasher _passwordHasher;
-    private readonly IEmailSender _emailSender;
+    private readonly IEmailQueue _emailQueue;
     private static string? _dummyPasswordHash;
     
     private readonly IAuditLogRepository _auditLogRepository;
@@ -35,14 +35,14 @@ public class AuthService : IAuthServices
         IUserRepository userRepository,
         IJwtTokenGenerator jwtTokenGenerator,
         IPasswordHasher passwordHasher,
-        IEmailSender emailSender,
+        IEmailQueue emailQueue,
         IAuditLogRepository auditLogRepository,
         ICurrentUserService currentUserService)
     {
         _userRepository = userRepository;
         _jwtTokenGenerator = jwtTokenGenerator;
         _passwordHasher = passwordHasher;
-        _emailSender = emailSender;
+        _emailQueue = emailQueue;
         _auditLogRepository = auditLogRepository;
         _currentUserService = currentUserService;
     }
@@ -95,6 +95,9 @@ public class AuthService : IAuthServices
     #region Registration
     public async Task<MessageResponseDTO> RegisterAsync(RegistrationDTO dto)
     {
+        // Hashing is slow, so it runs for existing accounts too. Otherwise the response time would reveal them.
+        var passwordHash = _passwordHasher.Hash(dto.Password);
+
         var existingUsername = await _userRepository.FindByUsernameAsync(dto.Username);
         var existingEmail = await _userRepository.FindByEmailAsync(dto.Email);
         if (existingUsername != null || existingEmail != null)
@@ -128,7 +131,7 @@ public class AuthService : IAuthServices
             Surname = dto.Surname,
             Username = dto.Username,
             Email = dto.Email,
-            PasswordHash = _passwordHasher.Hash(dto.Password),
+            PasswordHash = passwordHash,
             VerificationCode = code,
             VerificationCodeExpiry = DateTime.UtcNow.AddMinutes(VerificationCodeValidityMinutes),
             LastCodeSentAt = now
@@ -136,10 +139,10 @@ public class AuthService : IAuthServices
 
         await _userRepository.AddPendingAsync(pendingRegistration);
         await _userRepository.SaveChangesAsync();
-        await _emailSender.SendEmailAsync(
-            pendingRegistration.Email,
-            VerificationEmail.Subject,
-            VerificationEmail.BuildHtml(pendingRegistration.Name, code, VerificationCodeValidityMinutes));
+
+        // Sent after the response: waiting for the mail server, or its error, would reveal that the account is new.
+        _emailQueue.Enqueue(new QueuedEmail(pendingRegistration.Email, VerificationEmail.Subject,
+            VerificationEmail.BuildHtml(pendingRegistration.Name, code, VerificationCodeValidityMinutes)));
 
         return new MessageResponseDTO
         {
@@ -173,10 +176,9 @@ public class AuthService : IAuthServices
         pendingRegistration.LastCodeSentAt = now;
 
         await _userRepository.SaveChangesAsync();
-        await _emailSender.SendEmailAsync(
-            pendingRegistration.Email,
-            VerificationEmail.Subject,
-            VerificationEmail.BuildHtml(pendingRegistration.Name, code, VerificationCodeValidityMinutes, isResend: true));
+
+        _emailQueue.Enqueue(new QueuedEmail(pendingRegistration.Email, VerificationEmail.Subject,
+            VerificationEmail.BuildHtml(pendingRegistration.Name, code, VerificationCodeValidityMinutes, isResend: true)));
 
         return new MessageResponseDTO { Message = "A new code has been sent." };
     }

@@ -27,6 +27,9 @@ button instead, which browsers allow only over HTTPS and on `localhost`.
 While a code is valid, another registration with the same username or email is ignored. Once it
 expires, registering again replaces it.
 
+Codes are sent through `EmailQueue` after the response, as for [password resets](#resetting-a-password). A failed
+email is written to the log and does not change the answer. The user can then ask for a new code with "Resend".
+
 ## Login and session
 
 The API puts a JWT in the `authToken` cookie, which is `HttpOnly`, `Secure` and
@@ -94,6 +97,8 @@ Sign in again afterwards. Manual SQL is not recorded in the audit log.
 ## Not revealing accounts
 
 - Registration and resend return the same message whether or not the account exists.
+- Registration hashes the password before it looks for an account, and does not wait for the email. Response times
+  are therefore similar, and a mail server error looks the same for everyone.
 - Login verifies a dummy BCrypt hash for unknown users, so response times are similar.
 - Login returns the same message for an unknown user and for a wrong password.
 

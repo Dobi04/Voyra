@@ -13,6 +13,7 @@ The code uses the project's original name, `ExcursionSaaS`, for namespaces and p
 | --- | --- |
 | Registration with a 6-digit email code, login, logout | Implemented |
 | Password reset with an emailed code | Implemented |
+| Two-factor authentication with an authenticator app and recovery codes | Implemented, optional |
 | My account page: view details, change name and surname | Implemented |
 | Organisations: browse, search, create, edit, delete, join, leave, transfer ownership | Implemented |
 | Top organisations by popularity or distance | Implemented |
@@ -51,7 +52,7 @@ See the [project documentation](docs/README.md) for how each feature works.
 ### Quick start with Docker
 
 You need only Docker Desktop. Copy the example file and replace **every** placeholder in it. You can generate
-`Jwt__Key` with `openssl rand -base64 48`.
+`Jwt__Key` with `openssl rand -base64 48`. `Mfa__EncryptionKey` must be the output of `openssl rand -base64 32`.
 
 ```sh
 cp .env.example .env
@@ -64,7 +65,8 @@ API starts. Sign in with one of the [test accounts](docs/testing.md#test-account
 - Run the same command after pulling changes. Afterwards, the containers start together with Docker.
 - `docker compose stop` stops the application and keeps the data. `docker compose logs api` shows the API log.
 - If a start fails, `docker compose logs migrate` shows whether a migration was the reason.
-- Registration needs a real SMTP account in `.env`. Everything else works without it.
+- Registration, password reset and turning on two-factor authentication need a real SMTP account in `.env`. The rest
+  works without it.
 - **Port already in use?** Set another `APP_PORT` or `MYSQL_PORT` in `.env`.
 
 The images contain a finished build, so code changes appear only after `--build`. To develop with hot reload, use
@@ -125,6 +127,9 @@ and password must match `MYSQL_PORT` and `MYSQL_APP_PASSWORD` in `.env`.
     "Audience": "ExcursionSaaSKorisnici",
     "ExpirationMinutes": "60"
   },
+  "Mfa": {
+    "EncryptionKey": "output-of-openssl-rand-base64-32"
+  },
   "Smtp": {
     "Host": "smtp.example.com",
     "Port": "587",
@@ -136,7 +141,7 @@ and password must match `MYSQL_PORT` and `MYSQL_APP_PASSWORD` in `.env`.
 }
 ```
 
-You can generate a JWT key with `openssl rand -base64 48`. To get ready-made accounts for each role, see
+You can generate a JWT key with `openssl rand -base64 48` and the MFA key with `openssl rand -base64 32`. To get ready-made accounts for each role, see
 [Test accounts](docs/testing.md#test-accounts).
 
 ### 4. Apply migrations and run the API
@@ -176,7 +181,8 @@ In environment variables, replace `:` with `__`, for example `Jwt__Key`.
 | `Jwt:Key` | Yes | At least 32 bytes; the API refuses to start otherwise |
 | `Jwt:Issuer`, `Jwt:Audience` | Yes | The API refuses to start without them |
 | `Jwt:ExpirationMinutes` | Yes | Lifetime of the token and its cookie |
-| `Smtp:Host`, `Smtp:Port`, `Smtp:Username`, `Smtp:Password` | For registration and password reset | Read when an email is sent |
+| `Mfa:EncryptionKey` | Yes | 32 random bytes in base64; the API refuses to start otherwise. Encrypts the keys of authenticator apps. Keep a copy outside the database and its backups: [what happens if it is lost](docs/authentication.md#the-encryption-key) |
+| `Smtp:Host`, `Smtp:Port`, `Smtp:Username`, `Smtp:Password` | For registration, password reset and turning on MFA | Read when an email is sent |
 | `Smtp:From`, `Smtp:EnableSsl` | No | Default to the username and `true` |
 | `Cors:AllowedOrigins:0`, `:1`, ... | In production | Defaults to `http://localhost:5173` |
 | `Uploads:Path` | No | Defaults to `uploads/` in the API folder |
@@ -213,14 +219,15 @@ All routes start with `/api`. Swagger documents the request and response bodies.
 
 | Route | Access |
 | --- | --- |
-| `POST /Auth/register`, `/Auth/verify-email`, `/Auth/resend-code`, `/Auth/login`, `/Auth/logout`, `/Auth/forgot-password`, `/Auth/reset-password` | Public |
+| `POST /Auth/register`, `/Auth/verify-email`, `/Auth/resend-code`, `/Auth/login`, `/Auth/login/mfa`, `/Auth/logout`, `/Auth/forgot-password`, `/Auth/reset-password` | Public |
 | `GET /Auth/me` | Public; empty values when signed out |
 | `GET`, `PUT /Account` | Signed in; own account only |
+| `GET /Account/mfa`, `POST /Account/mfa/setup/email-code`, `/Account/mfa/setup`, `/Account/mfa/confirm`, `/Account/mfa/replace`, `/Account/mfa/recovery-codes`, `/Account/mfa/disable` | Signed in; own account only. Admin cannot turn MFA off |
 | `GET /Organisation`, `/Organisation/top`, `/Organisation/{id}` | Public; private organisations are visible to members only |
 | `GET /Organisation/joined`, `POST /Organisation/{id}/join`, `DELETE /Organisation/{id}/leave` | Signed in |
 | `GET /Organisation/owned`, `POST /Organisation`, `POST /Organisation/logo` | Signed in; a user can own up to 2 organisations when creating one, and upload 10 logos per hour |
 | `PUT`, `DELETE /Organisation/{id}`, `DELETE /Organisation/{id}/members/{memberId}`, `POST /Organisation/{id}/promote/{memberId}` | That organisation's owner, or Admin |
-| `GET /AuditLog`, `/AuditLog/entity/{entityName}/{entityId}` | Admin |
+| `GET /AuditLog`, `/AuditLog/entity/{entityName}/{entityId}`, `/Admin/accounts-without-mfa` | Admin |
 
 The JWT is stored in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie. Requests are limited
 per IP address: 10 per minute for most authentication routes and 100 for the rest.

@@ -10,8 +10,8 @@ passes `theme` and `openAuth` to pages through the router's outlet context.
 | Route | Access |
 | --- | --- |
 | `/`, `/organisations`, `/organisations/:id` | Everyone |
-| `/organisations/:id/workspace`, `/my-organisations`, `/joined-organisations`, `/payments`, `/account` | Signed in |
-| `/admin` | Admin |
+| `/organisations/:id/workspace`, `/my-organisations`, `/joined-organisations`, `/payments`, `/account`, `/account/mfa` | Signed in |
+| `/admin`, `/admin/mfa` | Admin |
 
 `ProtectedRoute.tsx` enforces access and `navigation.ts` decides which links are shown. Change
 them together. They only improve the interface: the API enforces permissions.

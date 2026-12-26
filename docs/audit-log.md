@@ -1,16 +1,20 @@
 # Audit log
 
-Code: `AuditSaveChangesInterceptor`, `AuthService`, `AuditLogService`, `AuditLogController`.
+Code: `AuditSaveChangesInterceptor`, `AuthService`, `MfaService`, `SecondFactorVerifier`, `AuditLogService`, `AuditLogController`.
 
 ## What is recorded
 
 - **Data changes:** creating, updating and deleting `User`, `Organisation`, `OrganisationMember` and
   `Event`. Add other entities to `AuditedEntityNames` in the interceptor.
 - **Sign-ins:** `Login` and `LoginFailed`, written by `AuthService`.
+- **Two-factor authentication:** `MfaEnabled`, `MfaDisabled`, `MfaAppReplaced` and `MfaRecoveryCodesCreated`, written by
+  `MfaService`, and `MfaFailed`, written by `SecondFactorVerifier` with the action and reason. With MFA on, `Login` is
+  written after the second step and says which kind of code was used. Codes and keys are never included.
 - **Password resets:** `PasswordReset`, written by `PasswordResetService`. The code and password are never included.
 
 Each entry has the user, IP address, UTC time, and old and new values as JSON. Updates store only
-the changed columns. `PasswordHash` is replaced with `***`; mask any new secret column too.
+the changed columns. The columns in `SecretColumns` in the interceptor, such as
+`PasswordHash`, are replaced with `***`; add any new secret column there.
 
 ## Limitations
 
@@ -30,4 +34,5 @@ Both endpoints require the `Admin` role:
   are inclusive, in UTC.
 - `GET /api/AuditLog/entity/{entityName}/{entityId}` returns the history of one record.
 
-Actions are numbers in responses: 0 Create, 1 Update, 2 Delete, 3 Login, 4 LoginFailed, 5 PasswordReset.
+Actions are numbers in responses: 0 Create, 1 Update, 2 Delete, 3 Login, 4 LoginFailed, 5 PasswordReset,
+6 MfaEnabled, 7 MfaDisabled, 8 MfaAppReplaced, 9 MfaRecoveryCodesCreated, 10 MfaFailed.

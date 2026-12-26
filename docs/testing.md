@@ -32,6 +32,14 @@ The organisations cover the main cases: **Seed Free Tours** (public, free), **Se
   organisations and accounts to create them again.
 - Never point a development configuration at a production database.
 
+The accounts start without two-factor authentication. Turning it on needs a code from an email, but their addresses do
+not exist. To try it locally, run a mail catcher such as [Mailpit](https://mailpit.axllent.org) and point the `Smtp`
+settings at it, with `Smtp:EnableSsl` set to `false`:
+
+```sh
+docker run --rm -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 -e MP_SMTP_AUTH_ACCEPT_ANY=1 -e MP_SMTP_AUTH_ALLOW_INSECURE=1 axllent/mailpit
+```
+
 ## Automated tests
 
 ```sh
@@ -42,7 +50,7 @@ npm --prefix frontend test
 | Suite | Covers |
 | --- | --- |
 | `backend/tests/.../Unit` | Business rules, permissions, tokens, hashing, logo checks |
-| `backend/tests/.../Integration` | The real HTTP API with MySQL: cookies, authorization, queries, audit log, limits, seeding, the role migration |
+| `backend/tests/.../Integration` | The real HTTP API with MySQL: cookies, authorization, queries, audit log, limits, two-factor authentication, seeding, the role migration |
 | `frontend/src/**/*.test.ts(x)` | Hooks, API client, route guards, forms and main pages |
 
 ### Integration tests

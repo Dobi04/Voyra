@@ -9,6 +9,8 @@ Code: `AppDbContext`, `Persistence/Configurations`, `Migrations`, `docker/`.
 | `User` | Verified accounts | Yes |
 | `PendingUserRegistration` | Registrations waiting for email verification | Yes |
 | `UserCode` | Hashed single-use codes sent by email, one per user and purpose | Yes |
+| `UserMfa` | Encrypted keys of authenticator apps, and the attempt count | Yes |
+| `MfaRecoveryCode` | Hashed single-use recovery codes | Yes |
 | `Organisation`, `OrganisationMember` | Organisations and membership | Yes |
 | `AuditLog` | History of changes and sign-ins | Yes |
 | `Notification` | Messages to members | Only counts unread ones |
@@ -41,6 +43,9 @@ For production, review a script first, made with `dotnet ef migrations script --
 The migration files have English names, but the identifiers in their `[Migration("...")]` attributes
 are still the original Serbian ones. This is intentional: databases record those identifiers in
 `__EFMigrationsHistory`, so changing them would make EF Core run the migrations again.
+
+Rolling back `AddTwoFactorAuthentication` deletes all authenticator keys and recovery codes, so every account would be
+protected by its password only.
 
 ## Local Docker setup
 

@@ -27,6 +27,8 @@ services:
       Jwt__Issuer: *jwt-issuer
       Jwt__Audience: *jwt-audience
       Jwt__ExpirationMinutes: ${Jwt__ExpirationMinutes:-60}
+      # The migrate service does not need this key.
+      Mfa__EncryptionKey: ${Mfa__EncryptionKey:?Set Mfa__EncryptionKey in .env. Create it with openssl rand -base64 32}
       Smtp__Host: ${Smtp__Host:-}
       Smtp__Port: ${Smtp__Port:-587}
       Smtp__Username: ${Smtp__Username:-}

@@ -1,5 +1,36 @@
 import type { Theme } from '../hooks/useTheme';
 
+/** Cards and forms on pages. */
+export function getFormClasses(isDark: boolean) {
+  return {
+    card: `rounded-2xl border p-5 shadow-sm ${isDark ? 'border-slate-800 bg-slate-900' : 'border-slate-200 bg-white'}`,
+    title: isDark ? 'text-white' : 'text-slate-900',
+    text: isDark ? 'text-slate-300' : 'text-slate-600',
+    muted: isDark ? 'text-slate-400' : 'text-slate-500',
+    label: `mb-2 block text-sm font-medium ${isDark ? 'text-slate-300' : 'text-slate-700'}`,
+    input: `w-full rounded-xl border px-4 py-3 text-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30 ${
+      isDark ? 'border-slate-700 bg-slate-800 text-white' : 'border-slate-200 bg-white text-slate-900'
+    }`,
+    primaryButton: 'rounded-2xl voyra-gradient px-4 py-3 text-sm font-semibold text-white transition enabled:hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50',
+    secondaryButton: `rounded-2xl border px-4 py-3 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+      isDark
+        ? 'border-slate-700 bg-slate-800 text-slate-100 hover:border-brand-400 hover:text-brand-300'
+        : 'border-slate-200 bg-white text-slate-800 hover:border-brand-400 hover:text-brand-700'
+    }`,
+    dangerButton: `rounded-2xl border px-4 py-3 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+      isDark
+        ? 'border-rose-500/30 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20'
+        : 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
+    }`,
+    link: `font-semibold underline ${isDark ? 'text-brand-300' : 'text-brand-700'}`,
+    error: `text-sm font-medium ${isDark ? 'text-rose-300' : 'text-rose-700'}`,
+    success: `text-sm font-medium ${isDark ? 'text-emerald-300' : 'text-emerald-700'}`,
+    badge: `shrink-0 rounded-full border px-2 py-1 text-[10px] font-semibold ${
+      isDark ? 'border-brand-500/30 bg-brand-500/10 text-brand-300' : 'border-brand-200 bg-brand-50 text-brand-700'
+    }`,
+  };
+}
+
 export function getThemeClasses(theme: Theme) {
   const isDark = theme === 'dark';
 

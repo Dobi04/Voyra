@@ -5,6 +5,7 @@ import { AUDIT_ACTION_OPTIONS, formatAuditAction } from '../types/auditLog';
 import { FilterBar } from '../components/FilterBar';
 import { FilterField } from '../components/FilterField';
 import { Pagination } from '../components/Pagination';
+import AdminMfaCard from '../features/admin/AdminMfaCard';
 import { usePagedQuery } from '../hooks/usePagedQuery';
 import { formatTimestamp } from '../lib/format';
 import type { LayoutOutletContext } from '../layouts/MainLayout';
@@ -37,6 +38,7 @@ export default function AdminPage() {
           This section is available to administrators only.
         </p>
       </div>
+      <AdminMfaCard isDark={isDark} />
       <FilterBar isDark={isDark} onClear={() => setFilters({ entityName: '', action: '', dateFrom: '', dateTo: '' })}>
         <FilterField isDark={isDark} label="Entity"><input value={filters.entityName} onChange={(event) => setFilters({ ...filters, entityName: event.target.value })} className={inputClasses} /></FilterField>
         <FilterField isDark={isDark} label="Action"><select value={filters.action} onChange={(event) => setFilters({ ...filters, action: event.target.value })} className={inputClasses}><option value="">All actions</option>{AUDIT_ACTION_OPTIONS.map((action, index) => <option key={action} value={action}>{formatAuditAction(index)}</option>)}</select></FilterField>

@@ -14,3 +14,12 @@ export type MfaConfirmation = {
   password: string;
   code: string;
 };
+
+export type AccountWithoutMfa = {
+  id: number;
+  username: string;
+  name: string;
+  surname: string;
+  email: string;
+  role: string;
+};

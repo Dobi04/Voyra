@@ -12,6 +12,7 @@ import PaymentsPage from './pages/PaymentsPage';
 import AdminPage from './pages/AdminPage';
 import AccountPage from './pages/AccountPage';
 import MfaPage from './pages/MfaPage';
+import AccountsWithoutMfaPage from './pages/AccountsWithoutMfaPage';
 import { apiClient } from './api/client';
 import axios from 'axios';
 
@@ -60,6 +61,7 @@ function App() {
 
           <Route element={<RequireAdmin />}>
             <Route path="/admin" element={<AdminPage />} />
+            <Route path="/admin/mfa" element={<AccountsWithoutMfaPage />} />
           </Route>
         </Route>
       </Routes>

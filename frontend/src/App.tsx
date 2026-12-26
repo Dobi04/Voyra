@@ -11,6 +11,7 @@ import JoinedOrganisationsPage from './pages/JoinedOrganisationsPage';
 import PaymentsPage from './pages/PaymentsPage';
 import AdminPage from './pages/AdminPage';
 import AccountPage from './pages/AccountPage';
+import MfaPage from './pages/MfaPage';
 import { apiClient } from './api/client';
 import axios from 'axios';
 
@@ -54,6 +55,7 @@ function App() {
             <Route path="/joined-organisations" element={<JoinedOrganisationsPage />} />
             <Route path="/payments" element={<PaymentsPage />} />
             <Route path="/account" element={<AccountPage />} />
+            <Route path="/account/mfa" element={<MfaPage />} />
           </Route>
 
           <Route element={<RequireAdmin />}>

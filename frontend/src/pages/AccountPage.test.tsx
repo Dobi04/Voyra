@@ -11,8 +11,8 @@ const account = {
   name: 'Ana', surname: 'Anic', username: 'ana', email: 'ana@example.test', role: 'User', createdAt: '2026-09-05T10:00:00Z',
 };
 
-const open = async () => {
-  vi.spyOn(apiClient, 'get').mockResolvedValue({ data: account });
+const open = async (mfa: object = { enabledAt: null, isRequired: false, recoveryCodesLeft: 0 }) => {
+  vi.spyOn(apiClient, 'get').mockImplementation(async (url) => ({ data: url === '/api/Account/mfa' ? mfa : account }));
   renderPage(<AccountPage />);
   await screen.findByRole('heading', { name: 'My account' });
 };
@@ -24,6 +24,15 @@ describe('AccountPage', () => {
     ['ana', 'ana@example.test', 'User'].forEach((text) => expect(screen.getByText(text)).toBeInTheDocument());
     expect(screen.getByText('Your email address cannot be changed.')).toBeInTheDocument();
     expect(screen.getAllByRole('textbox')).toEqual([screen.getByLabelText('Name'), screen.getByLabelText('Surname')]);
+  });
+
+  it.each([
+    [null, 'Off', 'Set up'],
+    ['2026-12-26T10:00:00Z', 'On', 'Manage'],
+  ])('links to the two-factor settings (%s)', async (enabledAt, badge, link) => {
+    await open({ enabledAt, isRequired: false, recoveryCodesLeft: 10 });
+    expect(await screen.findByText(badge)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: link })).toHaveAttribute('href', '/account/mfa');
   });
 
   it('saves trimmed names', async () => {

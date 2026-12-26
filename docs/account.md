@@ -9,6 +9,7 @@ header, which stays visible when the sidebar is collapsed.
 | --- | --- |
 | Name, surname | Yes |
 | Username, password | Not yet, see issue 29 |
+| Two-factor authentication | Yes, on `/account/mfa` |
 | Email | No |
 | Role | Not here |
 
@@ -21,5 +22,5 @@ header, which stays visible when the sidebar is collapsed.
 - A session can outlive its account. The API then returns 401, and the frontend signs the user out.
 - Changes are recorded in the [audit log](audit-log.md).
 
-The "Security and sign-in" cards are placeholders for the password, two-factor authentication, Google and
-account deletion.
+The "Security and sign-in" section shows whether [two-factor authentication](authentication.md#two-factor-authentication)
+is on and links to its page. The other cards are placeholders for the password, Google and account deletion.

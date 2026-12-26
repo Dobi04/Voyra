@@ -30,7 +30,7 @@ public class PasswordResetServiceTests
         _users.FindByEmailAsync(Email).Returns(_user);
         _codes.TryConsumeAsync(Arg.Any<int>(), Arg.Any<string>()).Returns(true);
         _codes.TryUseAttemptAsync(Arg.Any<int>(), Arg.Any<int>()).Returns(true);
-        _service = new PasswordResetService(_users, _codes, _hasher, _emails, _audit, Substitute.For<ICurrentUserService>());
+        _service = new PasswordResetService(_users, new UserCodeService(_users, _codes, _hasher), _hasher, _emails, _audit, Substitute.For<ICurrentUserService>());
     }
 
     private UserCode AddCode(Action<UserCode>? change = null)
@@ -158,7 +158,7 @@ public class PasswordResetServiceTests
     public async Task Reset_refuses_the_correct_code_without_attempts_left()
     {
         AddCode();
-        _codes.TryUseAttemptAsync(1, PasswordResetService.MaxAttempts).Returns(false);
+        _codes.TryUseAttemptAsync(1, UserCodeService.MaxAttempts).Returns(false);
         await AssertRefused();
     }
 

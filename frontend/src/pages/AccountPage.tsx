@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { getAccount } from '../api/account';
+import MfaCard from '../features/account/mfa/MfaCard';
 import ProfileForm from '../features/account/ProfileForm';
 import { formatDate } from '../lib/format';
 import { getErrorMessage } from '../lib/http';
@@ -9,7 +10,6 @@ import type { Account } from '../types/account';
 
 const plannedSettings = [
   { title: 'Password', description: 'Change your password after confirming your identity.' },
-  { title: 'Two-factor authentication', description: 'Protect your account with a code from an authenticator app.' },
   { title: 'Google account', description: 'Connect Google and use it to sign in.' },
   { title: 'Delete account', description: 'Remove your account and personal data.' },
 ];
@@ -74,6 +74,7 @@ export default function AccountPage() {
       <div className={`rounded-2xl border p-5 shadow-sm ${cardClasses}`}>
         <h2 className={`text-lg font-bold ${titleClasses}`}>Security and sign-in</h2>
         <ul className="mt-4 grid gap-3 md:grid-cols-2">
+          <MfaCard isDark={isDark} />
           {plannedSettings.map((setting) => (
             <li key={setting.title} className={`rounded-2xl border p-4 ${isDark ? 'border-slate-700' : 'border-slate-200'}`}>
               <div className="flex items-start justify-between gap-3">

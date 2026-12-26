@@ -1,0 +1,146 @@
+import { useEffect, useState } from 'react';
+import { Link, useOutletContext } from 'react-router-dom';
+import { createRecoveryCodes, disableMfa, getMfaStatus, startMfaReplacement, startMfaSetup } from '../api/mfa';
+import ConfirmIdentityForm from '../features/account/mfa/ConfirmIdentityForm';
+import ConnectAppForm from '../features/account/mfa/ConnectAppForm';
+import RecoveryCodesPanel from '../features/account/mfa/RecoveryCodesPanel';
+import type { LayoutOutletContext } from '../layouts/MainLayout';
+import { formatDate } from '../lib/format';
+import { getErrorMessage } from '../lib/http';
+import { getFormClasses } from '../lib/themeClasses';
+import type { MfaConfirmation, MfaSetup, MfaStatus } from '../types/mfa';
+
+type Action = 'enable' | 'replace' | 'recovery-codes' | 'disable';
+
+type Step =
+  | { name: 'overview' }
+  | { name: 'identity'; action: Action }
+  | { name: 'app'; setup: MfaSetup }
+  | { name: 'codes'; codes: string[] };
+
+const identityTexts: Record<Action, { title: string; description: string; submit: string }> = {
+  enable: { title: 'Confirm your identity', description: 'Enter your password, then the code that we send to your email address.', submit: 'Continue' },
+  replace: { title: 'Replace the authenticator app', description: 'The current app keeps working until the new one is confirmed. Lost your phone? Use a recovery code.', submit: 'Continue' },
+  'recovery-codes': { title: 'Create new recovery codes', description: 'The old codes will stop working.', submit: 'Create codes' },
+  disable: { title: 'Turn off two-factor authentication', description: 'Your account will be protected by your password only.', submit: 'Turn off' },
+};
+
+/** Turns two-factor authentication on and off, and manages the app and recovery codes. */
+export default function MfaPage() {
+  const outletContext = useOutletContext<LayoutOutletContext | undefined>();
+  const isDark = outletContext?.theme === 'dark';
+  const classes = getFormClasses(isDark);
+  const [status, setStatus] = useState<MfaStatus | null>(null);
+  const [step, setStep] = useState<Step>({ name: 'overview' });
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+
+  const showLoadingError = (requestError: unknown) => setError(getErrorMessage(requestError, 'Failed to load the two-factor settings.'));
+
+  useEffect(() => {
+    let isCurrent = true;
+    getMfaStatus()
+      .then((data) => { if (isCurrent) setStatus(data); })
+      .catch((requestError: unknown) => { if (isCurrent) showLoadingError(requestError); });
+    return () => { isCurrent = false; };
+  }, []);
+
+  const finish = async (text: string) => {
+    setMessage(text);
+    await getMfaStatus().then(setStatus).catch(showLoadingError);
+    setStep({ name: 'overview' });
+  };
+
+  const start = (action: Action) => {
+    setMessage('');
+    setStep({ name: 'identity', action });
+  };
+
+  const confirmIdentity = async (action: Action, data: MfaConfirmation) => {
+    if (action === 'enable') setStep({ name: 'app', setup: await startMfaSetup(data) });
+    else if (action === 'replace') setStep({ name: 'app', setup: await startMfaReplacement(data) });
+    else if (action === 'recovery-codes') setStep({ name: 'codes', codes: await createRecoveryCodes(data) });
+    else await finish(await disableMfa(data));
+  };
+
+  const handleAppConfirmed = async (codes: string[]) => {
+    if (codes.length > 0) setStep({ name: 'codes', codes });
+    else await finish('The new authenticator app is connected. Your recovery codes have not changed.');
+  };
+
+  const cancel = () => setStep({ name: 'overview' });
+
+  if (error) return <p role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-700">{error}</p>;
+  if (!status) return <p className={`${classes.card} text-sm ${classes.text}`}>Loading the two-factor settings...</p>;
+
+  const isOn = Boolean(status.enabledAt);
+
+  return (
+    <section className="space-y-4" aria-label="Two-factor authentication page">
+      <div className={classes.card}>
+        <Link to="/account" className={`text-sm ${classes.link}`}>Back to my account</Link>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <h1 className={`text-2xl font-black ${classes.title}`}>Two-factor authentication</h1>
+          <span className={classes.badge}>{isOn ? 'On' : 'Off'}</span>
+        </div>
+        <p className={`mt-3 text-sm leading-6 ${classes.text}`}>
+          Logging in needs your password and a code from an app on your phone, so a stolen password is not enough.
+        </p>
+      </div>
+
+      <div className={classes.card}>
+        {step.name === 'overview' && (
+          <>
+            {message && <p role="status" className={`mb-4 ${classes.success}`}>{message}</p>}
+            {isOn ? (
+              <>
+                <p className={`text-sm leading-6 ${classes.text}`}>On since {formatDate(status.enabledAt)}. Unused recovery codes: {status.recoveryCodesLeft}.</p>
+                {status.isRequired && <p className={`mt-2 text-sm leading-6 ${classes.text}`}>Your role requires two-factor authentication, so it cannot be turned off.</p>}
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <button type="button" onClick={() => start('replace')} className={classes.secondaryButton}>Replace app</button>
+                  <button type="button" onClick={() => start('recovery-codes')} className={classes.secondaryButton}>New recovery codes</button>
+                  {!status.isRequired && <button type="button" onClick={() => start('disable')} className={classes.dangerButton}>Turn off</button>}
+                </div>
+              </>
+            ) : (
+              <>
+                <p className={`text-sm leading-6 ${classes.text}`}>You need an authenticator app on your phone and access to your email. Your other sessions will be signed out.</p>
+                <button type="button" onClick={() => start('enable')} className={`mt-4 ${classes.primaryButton}`}>Start setup</button>
+              </>
+            )}
+          </>
+        )}
+
+        {step.name === 'identity' && (
+          <>
+            <h2 className={`text-lg font-bold ${classes.title}`}>{identityTexts[step.action].title}</h2>
+            <p className={`mt-2 text-sm leading-6 ${classes.text}`}>{identityTexts[step.action].description}</p>
+            <ConfirmIdentityForm
+              key={step.action}
+              isDark={isDark}
+              codeSource={step.action === 'enable' ? 'email' : 'app'}
+              submitLabel={identityTexts[step.action].submit}
+              isDangerous={step.action === 'disable'}
+              onSubmit={(data) => confirmIdentity(step.action, data)}
+              onCancel={cancel}
+            />
+          </>
+        )}
+
+        {step.name === 'app' && (
+          <>
+            <h2 className={`text-lg font-bold ${classes.title}`}>Connect your authenticator app</h2>
+            <ConnectAppForm isDark={isDark} setup={step.setup} onConfirmed={handleAppConfirmed} onCancel={cancel} />
+          </>
+        )}
+
+        {step.name === 'codes' && (
+          <>
+            <h2 className={`text-lg font-bold ${classes.title}`}>Your recovery codes</h2>
+            <RecoveryCodesPanel isDark={isDark} codes={step.codes} onDone={() => finish(isOn ? 'Your new recovery codes are active.' : 'Two-factor authentication is on.')} />
+          </>
+        )}
+      </div>
+    </section>
+  );
+}

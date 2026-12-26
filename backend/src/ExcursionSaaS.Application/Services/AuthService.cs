@@ -11,6 +11,7 @@ using ExcursionSaaS.Domain.Enums.AuditLogs;
 using ExcursionSaaS.Domain.Enums.Users;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 
 namespace ExcursionSaaS.Application.Services;
 
@@ -30,6 +31,8 @@ public class AuthService : IAuthServices
     
     private readonly IAuditLogRepository _auditLogRepository;
     private readonly ICurrentUserService _currentUserService;
+    private readonly IMfaTokenService _mfaTokenService;
+    private readonly ISecondFactorVerifier _secondFactorVerifier;
 
     public AuthService(
         IUserRepository userRepository,
@@ -37,7 +40,9 @@ public class AuthService : IAuthServices
         IPasswordHasher passwordHasher,
         IEmailQueue emailQueue,
         IAuditLogRepository auditLogRepository,
-        ICurrentUserService currentUserService)
+        ICurrentUserService currentUserService,
+        IMfaTokenService mfaTokenService,
+        ISecondFactorVerifier secondFactorVerifier)
     {
         _userRepository = userRepository;
         _jwtTokenGenerator = jwtTokenGenerator;
@@ -45,6 +50,8 @@ public class AuthService : IAuthServices
         _emailQueue = emailQueue;
         _auditLogRepository = auditLogRepository;
         _currentUserService = currentUserService;
+        _mfaTokenService = mfaTokenService;
+        _secondFactorVerifier = secondFactorVerifier;
     }
     #endregion
 
@@ -65,6 +72,10 @@ public class AuthService : IAuthServices
         if (!user.isEmailVerified)
             throw new UnauthorizedAccessException("Email is not verified, please verify your email before logging in");
 
+        // Recorded as a sign-in only after the second step.
+        if (user.MfaEnabledAt != null)
+            return new AuthResponseDTO { MfaRequired = true, MfaToken = _mfaTokenService.Generate(user) };
+
         await WriteLoginAuditAsync(user, dto.Username, AuditAction.Login);
 
         return new AuthResponseDTO
@@ -75,7 +86,30 @@ public class AuthService : IAuthServices
         };
     }
 
-    private async Task WriteLoginAuditAsync(User? user, string username, AuditAction action)
+    public async Task<AuthResponseDTO> LoginWithMfaAsync(string? mfaToken, string code)
+    {
+        var claims = _mfaTokenService.Read(mfaToken);
+        var user = claims == null ? null : await _userRepository.FindByIdAsync(claims.UserId);
+
+        // A password reset or a changed MFA setup increases the version, so an older password check is not enough.
+        if (user?.MfaEnabledAt == null || user.SessionVersion != claims!.SessionVersion)
+            throw new UnauthorizedAccessException("This login has expired. Please enter your password again.");
+
+        var factor = await _secondFactorVerifier.VerifyAsync(user, code, "Login")
+            ?? throw new InvalidOperationException(SecondFactorVerifier.WrongCodeMessage);
+
+        await WriteLoginAuditAsync(user, user.Username, AuditAction.Login,
+            JsonSerializer.Serialize(new { SecondFactor = factor.ToString() }));
+
+        return new AuthResponseDTO
+        {
+            Token = _jwtTokenGenerator.GenerateToken(user),
+            Username = user.Username,
+            Role = user.Role.ToString()
+        };
+    }
+
+    private async Task WriteLoginAuditAsync(User? user, string username, AuditAction action, string? details = null)
     {
         var auditLog = new AuditLog
         {
@@ -85,7 +119,8 @@ public class AuthService : IAuthServices
             UserId = user?.Id,
             Username = username.Length > 50 ? username[..50] : username,
             IpAddress = _currentUserService.IpAddress,
-            Timestamp = DateTime.UtcNow
+            Timestamp = DateTime.UtcNow,
+            NewValues = details
         };
         await _auditLogRepository.AddAsync(auditLog);
         await _auditLogRepository.SaveChangesAsync();

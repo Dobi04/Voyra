@@ -26,6 +26,47 @@ describe('AuthModal', () => {
     expect({ ...localStorage }).toEqual({ username: 'ana', role: 'Admin' });
   });
 
+  const openSecondStep = async () => {
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValueOnce({ data: { mfaRequired: true, username: '', role: '' } });
+    const onAuthSuccess = renderModal('login');
+    await userEvent.type(screen.getByLabelText('Username'), 'ana');
+    await userEvent.type(screen.getByLabelText('Password'), 'password1');
+    await submit('Log in');
+    await screen.findByLabelText('Authenticator code');
+    return { post, onAuthSuccess };
+  };
+
+  it('asks for a second step and signs in only after it', async () => {
+    const { post, onAuthSuccess } = await openSecondStep();
+    expect(onAuthSuccess).not.toHaveBeenCalled();
+    expect({ ...localStorage }).toEqual({});
+
+    post.mockRejectedValueOnce(apiError(400, { message: 'Wrong code' }));
+    await userEvent.type(screen.getByLabelText('Authenticator code'), '12a3456');
+    await submit('Continue');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Wrong code');
+    expect(onAuthSuccess).not.toHaveBeenCalled();
+
+    post.mockResolvedValueOnce({ data: { username: 'ana', role: 'User' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Use a recovery code' }));
+    await userEvent.type(screen.getByLabelText('Recovery code'), 'abcd-2345');
+    await submit('Continue');
+
+    await waitFor(() => expect(onAuthSuccess).toHaveBeenCalled());
+    expect(post).toHaveBeenLastCalledWith('/api/Auth/login/mfa', { code: 'ABCD-2345' });
+    expect({ ...localStorage }).toEqual({ username: 'ana', role: 'User' });
+  });
+
+  it('returns to the password when the second step comes too late', async () => {
+    const { post } = await openSecondStep();
+    post.mockRejectedValueOnce(apiError(401, { message: 'This login has expired.' }));
+    await userEvent.type(screen.getByLabelText('Authenticator code'), '123456');
+    await submit('Continue');
+
+    expect(await screen.findByText('This login has expired.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Password')).toHaveValue('');
+  });
+
   it('shows the API error after a failed login', async () => {
     vi.spyOn(apiClient, 'post').mockRejectedValue(apiError(401, { message: 'Wrong username or password' }));
     const onAuthSuccess = renderModal('login');

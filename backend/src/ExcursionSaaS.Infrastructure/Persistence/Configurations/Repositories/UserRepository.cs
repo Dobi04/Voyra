@@ -1,5 +1,7 @@
-﻿using ExcursionSaaS.Application.Interfaces.Repositories;
+﻿using ExcursionSaaS.Application.DTOs.AdminDTOs;
+using ExcursionSaaS.Application.Interfaces.Repositories;
 using ExcursionSaaS.Domain.Entities;
+using ExcursionSaaS.Domain.Enums.Users;
 using Microsoft.EntityFrameworkCore;
 
 namespace ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories
@@ -63,6 +65,28 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories
             .Where(u => u.Id == id)
             .Select(u => (int?)u.SessionVersion)
             .FirstOrDefaultAsync();
+
+        public async Task<(List<AccountWithoutMfaDTO> Items, int TotalCount)> GetWithoutMfaAsync(IReadOnlyCollection<Roles> exemptRoles, int page, int pageSize)
+        {
+            var query = _appDbContext.Users.Where(u => u.MfaEnabledAt == null && !exemptRoles.Contains(u.Role));
+            var totalCount = await query.CountAsync();
+            var items = await query
+                .OrderBy(u => u.Username)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .Select(u => new AccountWithoutMfaDTO
+                {
+                    Id = u.Id,
+                    Username = u.Username,
+                    Name = u.Name,
+                    Surname = u.Surname,
+                    Email = u.Email,
+                    Role = u.Role.ToString()
+                })
+                .ToListAsync();
+
+            return (items, totalCount);
+        }
         #endregion
     }
 }

@@ -1,4 +1,6 @@
-﻿using ExcursionSaaS.Domain.Entities;
+﻿using ExcursionSaaS.Application.DTOs.AdminDTOs;
+using ExcursionSaaS.Domain.Entities;
+using ExcursionSaaS.Domain.Enums.Users;
 
 namespace ExcursionSaaS.Application.Interfaces.Repositories;
 
@@ -11,6 +13,7 @@ public interface IUserRepository
     Task<int?> GetSessionVersionAsync(int id);
     Task<PendingUserRegistration?> FindPendingByUsernameAsync(string username);
     Task<PendingUserRegistration?> FindPendingByEmailAsync(string email);
+    Task<(List<AccountWithoutMfaDTO> Items, int TotalCount)> GetWithoutMfaAsync(IReadOnlyCollection<Roles> exemptRoles, int page, int pageSize);
     #endregion
 
     #region Command Methods

@@ -132,7 +132,7 @@ builder.Services.AddAuthentication(options =>
     {
         OnMessageReceived = context =>
         {
-            if(context.Request.Cookies.TryGetValue("authToken", out var token))
+            if(context.Request.Cookies.TryGetValue(AuthCookies.Session, out var token))
             {
                 context.Token = token;
             }

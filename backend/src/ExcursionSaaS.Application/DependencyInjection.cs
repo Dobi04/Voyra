@@ -17,6 +17,8 @@ namespace ExcursionSaaS.Application
             services.AddScoped<IAccountService, AccountService>();
             services.AddScoped<IPasswordResetService, PasswordResetService>();
             services.AddScoped<IUserCodeService, UserCodeService>();
+            services.AddScoped<ISecondFactorVerifier, SecondFactorVerifier>();
+            services.AddScoped<IMfaService, MfaService>();
             services.AddScoped<ISessionValidator, SessionValidator>();
             services.AddScoped<IOrganisationService, OrganisationService>();
             services.AddScoped<IAuditLogServices, AuditLogService>();

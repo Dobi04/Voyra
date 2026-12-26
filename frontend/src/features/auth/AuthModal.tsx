@@ -3,6 +3,7 @@ import { apiClient } from '../../api/client';
 import { getErrorMessage } from '../../lib/http';
 import darkLogo from '../../assets/voyra-logo-dark.jpg';
 import lightLogo from '../../assets/voyra-logo-light.jpg';
+import PasswordResetForm from './PasswordResetForm';
 
 type AuthMode = 'signin' | 'login';
 
@@ -14,7 +15,7 @@ type AuthModalProps = {
   onModeChange: (mode: AuthMode) => void;
   onAuthSuccess?: () => void;
 };
-type Step = 'form' | 'verify' | 'success';
+type Step = 'form' | 'verify' | 'success' | 'reset';
 
 export default function AuthModal({ isOpen, mode, isDark, onClose, onModeChange, onAuthSuccess }: AuthModalProps) {
   const [form, setForm] = useState({
@@ -187,6 +188,12 @@ export default function AuthModal({ isOpen, mode, isDark, onClose, onModeChange,
     }
   };
 
+  const openStep = (nextStep: Step, message = '') => {
+    setError('');
+    setSuccess(message);
+    setStep(nextStep);
+  };
+
   return (
     <div className={`fixed inset-0 z-50 flex items-end justify-center p-4 backdrop-blur-md md:items-center ${isDark ? 'bg-slate-950/75' : 'bg-slate-900/35'}`} onClick={onClose}>
       <div
@@ -303,6 +310,12 @@ export default function AuthModal({ isOpen, mode, isDark, onClose, onModeChange,
                 />
               </label>
 
+              {mode === 'login' && (
+                <button type="button" onClick={() => openStep('reset')} className={`text-sm font-semibold underline ${isDark ? 'text-brand-300' : 'text-brand-700'}`}>
+                  Forgot password?
+                </button>
+              )}
+
               {error && <p className={`text-sm font-medium ${errorClasses}`}>{error}</p>}
               {success && <p className={`text-sm font-medium ${successClasses}`}>{success}</p>}
 
@@ -315,6 +328,10 @@ export default function AuthModal({ isOpen, mode, isDark, onClose, onModeChange,
               </button>
             </form>
           </>
+        )}
+
+        {step === 'reset' && (
+          <PasswordResetForm isDark={isDark} onBack={() => openStep('form')} onDone={(message) => openStep('form', message)} />
         )}
 
         {step === 'verify' && (

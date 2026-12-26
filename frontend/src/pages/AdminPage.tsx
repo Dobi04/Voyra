@@ -39,7 +39,7 @@ export default function AdminPage() {
       </div>
       <FilterBar isDark={isDark} onClear={() => setFilters({ entityName: '', action: '', dateFrom: '', dateTo: '' })}>
         <FilterField isDark={isDark} label="Entity"><input value={filters.entityName} onChange={(event) => setFilters({ ...filters, entityName: event.target.value })} className={inputClasses} /></FilterField>
-        <FilterField isDark={isDark} label="Action"><select value={filters.action} onChange={(event) => setFilters({ ...filters, action: event.target.value })} className={inputClasses}><option value="">All actions</option>{AUDIT_ACTION_OPTIONS.map((action) => <option key={action} value={action}>{action === 'LoginFailed' ? 'Login Failed' : action}</option>)}</select></FilterField>
+        <FilterField isDark={isDark} label="Action"><select value={filters.action} onChange={(event) => setFilters({ ...filters, action: event.target.value })} className={inputClasses}><option value="">All actions</option>{AUDIT_ACTION_OPTIONS.map((action, index) => <option key={action} value={action}>{formatAuditAction(index)}</option>)}</select></FilterField>
         <FilterField isDark={isDark} label="From date"><input type="date" value={filters.dateFrom} onChange={(event) => setFilters({ ...filters, dateFrom: event.target.value })} className={inputClasses} /></FilterField>
         <FilterField isDark={isDark} label="To date"><input type="date" value={filters.dateTo} onChange={(event) => setFilters({ ...filters, dateTo: event.target.value })} className={inputClasses} /></FilterField>
       </FilterBar>

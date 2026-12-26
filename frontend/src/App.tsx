@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import MainLayout from './layouts/MainLayout';
-import { RequireAdmin, RequireAdminOrOwner, RequireAuth } from './components/ProtectedRoute';
+import { RequireAdmin, RequireAuth } from './components/ProtectedRoute';
 import HomePage from './pages/HomePage';
 import OrganisationsPage from './pages/OrganisationsPage';
 import OrganisationDetailsPage from './pages/OrganisationDetailsPage';
@@ -10,6 +10,7 @@ import MyOrganisationsPage from './pages/MyOrganisationsPage';
 import JoinedOrganisationsPage from './pages/JoinedOrganisationsPage';
 import PaymentsPage from './pages/PaymentsPage';
 import AdminPage from './pages/AdminPage';
+import AccountPage from './pages/AccountPage';
 import { apiClient } from './api/client';
 import axios from 'axios';
 
@@ -49,12 +50,10 @@ function App() {
 
           <Route element={<RequireAuth />}>
             <Route path="/organisations/:id/workspace" element={<OrganisationWorkspacePage />} />
+            <Route path="/my-organisations" element={<MyOrganisationsPage />} />
             <Route path="/joined-organisations" element={<JoinedOrganisationsPage />} />
             <Route path="/payments" element={<PaymentsPage />} />
-          </Route>
-
-          <Route element={<RequireAdminOrOwner />}>
-            <Route path="/my-organisations" element={<MyOrganisationsPage />} />
+            <Route path="/account" element={<AccountPage />} />
           </Route>
 
           <Route element={<RequireAdmin />}>

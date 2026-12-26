@@ -12,6 +12,8 @@ namespace ExcursionSaaS.Domain.Entities
         public string PasswordHash { get; set; } = string.Empty;
         public Roles Role { get; set; } = Roles.User;
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        // Increased to revoke every session of the user.
+        public int SessionVersion { get; set; }
         public bool isEmailVerified { get; set; } = false;
     }
 }

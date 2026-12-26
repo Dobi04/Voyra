@@ -1,4 +1,67 @@
 services:
+  migrate:
+    build:
+      context: ./backend
+      target: migrations
+    environment:
+      ConnectionStrings__DefaultConnection: &connection Server=mysql-master;Port=3306;Database=${MYSQL_DATABASE:-excursion_db};User=${MYSQL_APP_USER:-app};Password=${MYSQL_APP_PASSWORD:?Set MYSQL_APP_PASSWORD in .env};
+      Jwt__Key: &jwt-key ${Jwt__Key:?Set Jwt__Key in .env, with at least 32 characters}
+      Jwt__Issuer: &jwt-issuer ${Jwt__Issuer:-ExcursionSaaS}
+      Jwt__Audience: &jwt-audience ${Jwt__Audience:-ExcursionSaaSKorisnici}
+    networks:
+      - project_net
+    depends_on:
+      mysql-master:
+        condition: service_healthy
+
+  api:
+    build:
+      context: ./backend
+      target: api
+    restart: unless-stopped
+    environment:
+      # This setup is for local use only. Development enables Swagger and the test accounts.
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__DefaultConnection: *connection
+      Jwt__Key: *jwt-key
+      Jwt__Issuer: *jwt-issuer
+      Jwt__Audience: *jwt-audience
+      Jwt__ExpirationMinutes: ${Jwt__ExpirationMinutes:-60}
+      Smtp__Host: ${Smtp__Host:-}
+      Smtp__Port: ${Smtp__Port:-587}
+      Smtp__Username: ${Smtp__Username:-}
+      Smtp__Password: ${Smtp__Password:-}
+      Smtp__From: ${Smtp__From:-${Smtp__Username:-}}
+      Smtp__EnableSsl: ${Smtp__EnableSsl:-true}
+      Seed__Enabled: ${Seed__Enabled:-false}
+      Seed__Password: ${Seed__Password:-}
+    volumes:
+      # The same folder as without Docker, because the database is shared too.
+      - ./backend/src/ExcursionSaaS.API/uploads:/app/uploads
+    networks:
+      - project_net
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/8080"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  frontend:
+    build:
+      context: ./frontend
+    restart: unless-stopped
+    ports:
+      - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-8080}:80"
+    networks:
+      - project_net
+    depends_on:
+      api:
+        condition: service_healthy
+
   mysql-master:
     build:
       context: ./docker/master
@@ -31,6 +94,7 @@ services:
       context: ./docker/slave1
       dockerfile: Dockerfile
     container_name: project_slave1
+    profiles: [replication]
     restart: unless-stopped
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
@@ -56,6 +120,7 @@ services:
       context: ./docker/slave2
       dockerfile: Dockerfile
     container_name: project_slave2
+    profiles: [replication]
     restart: unless-stopped
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}

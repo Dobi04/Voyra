@@ -20,7 +20,7 @@ public class AuthServiceTests
     private readonly IUserRepository _users = Substitute.For<IUserRepository>();
     private readonly IJwtTokenGenerator _tokens = Substitute.For<IJwtTokenGenerator>();
     private readonly IPasswordHasher _hasher = Substitute.For<IPasswordHasher>();
-    private readonly IEmailSender _email = Substitute.For<IEmailSender>();
+    private readonly IEmailQueue _emails = Substitute.For<IEmailQueue>();
     private readonly IAuditLogRepository _audit = Substitute.For<IAuditLogRepository>();
     private readonly AuthService _service;
 
@@ -32,7 +32,7 @@ public class AuthServiceTests
         _hasher.Verify(Arg.Any<string>(), Arg.Any<string>())
             .Returns(call => call.ArgAt<string>(1) == $"hash:{call.ArgAt<string>(0)}");
         _tokens.GenerateToken(Arg.Any<User>()).Returns(call => $"token:{call.Arg<User>().Role}");
-        _service = new AuthService(_users, _tokens, _hasher, _email, _audit, Substitute.For<ICurrentUserService>());
+        _service = new AuthService(_users, _tokens, _hasher, _emails, _audit, Substitute.For<ICurrentUserService>());
     }
 
     private User AddUser(Roles role = Roles.User, bool verified = true)
@@ -62,17 +62,17 @@ public class AuthServiceTests
         Name = "<b>Ana</b>", Surname = "Anic", Username = "ana", Email = Email, Password = "password1"
     };
 
-    private Task ShouldNotSendEmail() => _email.DidNotReceiveWithAnyArgs().SendEmailAsync(default!, default!, default!);
+    private void ShouldNotSendEmail() => _emails.DidNotReceiveWithAnyArgs().Enqueue(default!);
 
     [Fact]
     public async Task Login_returns_token_and_audits_success()
     {
-        AddUser(Roles.Owner);
+        AddUser(Roles.Admin);
 
         var result = await _service.LoginAsync(new LogInDTO { Username = "ana", Password = "password1" });
 
-        Assert.Equal("token:Owner", result.Token);
-        Assert.Equal("Owner", result.Role);
+        Assert.Equal("token:Admin", result.Token);
+        Assert.Equal("Admin", result.Role);
         await _audit.Received(1).AddAsync(Arg.Is<AuditLog>(a => a.Action == AuditAction.Login && a.UserId == 7));
     }
 
@@ -122,21 +122,23 @@ public class AuthServiceTests
         Assert.Equal("hash:password1", saved.PasswordHash);
         Assert.Matches("^[0-9]{6}$", saved.VerificationCode);
         await _users.DidNotReceiveWithAnyArgs().Add(default!);
-        await _email.Received(1).SendEmailAsync(Email, Arg.Any<string>(),
-            Arg.Is<string>(body => body.Contains(saved.VerificationCode) && body.Contains("&lt;b&gt;Ana")));
+        _emails.Received(1).Enqueue(Arg.Is<QueuedEmail>(e =>
+            e.To == Email && e.HtmlBody.Contains(saved.VerificationCode) && e.HtmlBody.Contains("&lt;b&gt;Ana")));
     }
 
     [Fact]
     public async Task Register_gives_the_same_answer_for_an_existing_account()
     {
         var fresh = await _service.RegisterAsync(Registration());
-        _email.ClearReceivedCalls();
+        _emails.ClearReceivedCalls();
+        _hasher.ClearReceivedCalls();
         AddUser();
 
         var existing = await _service.RegisterAsync(Registration());
 
         Assert.Equal(fresh.Message, existing.Message);
-        await ShouldNotSendEmail();
+        _hasher.Received(1).Hash("password1"); // The slow part runs here too, so the response time is similar.
+        ShouldNotSendEmail();
     }
 
     [Fact]
@@ -147,7 +149,7 @@ public class AuthServiceTests
         await _service.RegisterAsync(Registration());
 
         await _users.DidNotReceiveWithAnyArgs().RemovePendingAsync(default!);
-        await ShouldNotSendEmail();
+        ShouldNotSendEmail();
     }
 
     [Fact]
@@ -216,7 +218,7 @@ public class AuthServiceTests
 
         Assert.Equal(0, pending.FailedVerificationAttempts);
         Assert.Equal(1, pending.ResendCount);
-        await _email.Received(1).SendEmailAsync(Email, Arg.Any<string>(), Arg.Is<string>(b => b.Contains(pending.VerificationCode)));
+        _emails.Received(1).Enqueue(Arg.Is<QueuedEmail>(e => e.To == Email && e.HtmlBody.Contains(pending.VerificationCode)));
     }
 
     public static TheoryData<int, int, int> BlockedResends => new()
@@ -242,47 +244,6 @@ public class AuthServiceTests
         var unknown = await _service.ResendVerificationCodeAsync(new ResendVerificationCodeDTO { Email = "nobody@example.test" });
 
         Assert.Equal(unknown.Message, limited.Message);
-        await ShouldNotSendEmail();
-    }
-
-    [Theory]
-    [InlineData(Roles.User, "Owner", Roles.Owner)]
-    [InlineData(Roles.Owner, "user", Roles.User)]
-    public async Task ChangeRole_switches_between_user_and_owner(Roles current, string requested, Roles expected)
-    {
-        var user = AddUser(current);
-
-        var result = await _service.ChangeRoleAsync(7, requested);
-
-        Assert.Equal(expected, user.Role);
-        Assert.Equal($"token:{expected}", result.Token);
-    }
-
-    [Theory]
-    [InlineData(Roles.User, "Admin")]
-    [InlineData(Roles.Owner, "admin")]
-    [InlineData(Roles.User, "0")]
-    [InlineData(Roles.User, " Admin ")]
-    [InlineData(Roles.User, "User,Admin")]
-    [InlineData(Roles.User, "99")]
-    [InlineData(Roles.User, "Nonsense")]
-    public async Task ChangeRole_never_grants_admin_or_unknown_roles(Roles current, string requested)
-    {
-        var user = AddUser(current);
-
-        try { await _service.ChangeRoleAsync(7, requested); }
-        catch (InvalidOperationException) { }
-
-        Assert.NotEqual(Roles.Admin, user.Role);
-        Assert.True(Enum.IsDefined(user.Role));
-    }
-
-    [Fact]
-    public async Task ChangeRole_does_not_let_an_admin_demote_themselves()
-    {
-        var admin = AddUser(Roles.Admin);
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.ChangeRoleAsync(7, "User"));
-        Assert.Equal(Roles.Admin, admin.Role);
+        ShouldNotSendEmail();
     }
 }

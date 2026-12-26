@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 namespace ExcursionSaaS.Infrastructure.Persistence
 {
     /// <summary>
-    /// Creates one account per role and a few organisations for local testing.
+    /// Creates accounts for every account and organisation role, and a few organisations for local testing.
     /// It only adds missing records, so it is safe to run on every start.
     /// </summary>
     public class DevelopmentDataSeeder
@@ -43,7 +43,7 @@ namespace ExcursionSaaS.Infrastructure.Persistence
             await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
 
             await EnsureUserAsync(AdminUsername, "Admin", Roles.Admin, password, cancellationToken);
-            var owner = await EnsureUserAsync(OwnerUsername, "Owner", Roles.Owner, password, cancellationToken);
+            var owner = await EnsureUserAsync(OwnerUsername, "Owner", Roles.User, password, cancellationToken);
             var user = await EnsureUserAsync(UserUsername, "User", Roles.User, password, cancellationToken);
             var driver = await EnsureUserAsync(DriverUsername, "Driver", Roles.User, password, cancellationToken);
             await _dbContext.SaveChangesAsync(cancellationToken);

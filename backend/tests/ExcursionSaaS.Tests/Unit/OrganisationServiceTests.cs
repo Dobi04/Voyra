@@ -14,10 +14,13 @@ public class OrganisationServiceTests
 
     private readonly IOrganisationRepository _organisations = Substitute.For<IOrganisationRepository>();
     private readonly INotificationRepository _notifications = Substitute.For<INotificationRepository>();
-    private readonly IUserRepository _users = Substitute.For<IUserRepository>();
     private readonly OrganisationService _service;
 
-    public OrganisationServiceTests() => _service = new OrganisationService(_organisations, _notifications, _users);
+    public OrganisationServiceTests()
+    {
+        _organisations.ExecuteWithUserLockAsync(Arg.Any<int>(), Arg.Any<Func<Task>>()).Returns(call => call.Arg<Func<Task>>()());
+        _service = new OrganisationService(_organisations, _notifications);
+    }
 
     private Organisation AddOrganisation(Action<Organisation>? change = null)
     {
@@ -68,7 +71,7 @@ public class OrganisationServiceTests
         AddOrganisation();
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Run(action, MemberId, Roles.User));
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Run(action, StrangerId, Roles.Owner));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Run(action, StrangerId, Roles.User));
         await _organisations.DidNotReceive().SaveChangesAsync();
     }
 
@@ -76,10 +79,8 @@ public class OrganisationServiceTests
     [MemberData(nameof(ManagementActions))]
     public async Task Management_is_allowed_to_the_owner_and_admins(string action)
     {
-        _users.FindByIdAsync(MemberId).Returns(new User { Id = MemberId, Role = Roles.Owner });
-
         AddOrganisation();
-        await Run(action, OwnerId, Roles.Owner);
+        await Run(action, OwnerId, Roles.User);
         AddOrganisation();
         await Run(action, AdminId, Roles.Admin);
 
@@ -92,22 +93,31 @@ public class OrganisationServiceTests
         => await Assert.ThrowsAsync<KeyNotFoundException>(() => Run(action, AdminId, Roles.Admin));
 
     [Fact]
-    public async Task Create_requires_the_owner_or_admin_role()
-        => await Assert.ThrowsAsync<UnauthorizedAccessException>(
-            () => _service.CreateOrganisationAsync(CreateDto(), MemberId, Roles.User));
-
-    [Fact]
     public async Task Create_adds_the_creator_as_owner_member()
     {
         Organisation? saved = null;
         await _organisations.AddAsync(Arg.Do<Organisation>(o => { saved = o; o.Owner = new User { Username = "owner" }; }));
         _organisations.GetOrganisationByIdAsync(Arg.Any<int>()).Returns(_ => saved);
 
-        var result = await _service.CreateOrganisationAsync(CreateDto(), OwnerId, Roles.Owner);
+        var result = await _service.CreateOrganisationAsync(CreateDto(), OwnerId, Roles.User);
 
         Assert.True(result.IsMember);
         var member = Assert.Single(saved!.Members);
         Assert.Equal((OwnerId, OrganisationMemberRole.Owner), (member.MemberId, member.Role));
+    }
+
+    [Theory]
+    [InlineData(OrganisationService.MaxOwnedOrganisations)]
+    [InlineData(OrganisationService.MaxOwnedOrganisations + 1)]
+    public async Task Create_refuses_a_user_at_or_over_the_limit(int owned)
+    {
+        _organisations.CountOwnedByUserAsync(OwnerId).Returns(owned);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => _service.CreateOrganisationAsync(CreateDto(), OwnerId, Roles.User));
+
+        Assert.Contains($"up to {OrganisationService.MaxOwnedOrganisations} organisations", error.Message);
+        await _organisations.DidNotReceiveWithAnyArgs().AddAsync(default!);
     }
 
     public static TheoryData<string, string, double?, double?, string> InvalidPlans => new()
@@ -134,7 +144,7 @@ public class OrganisationServiceTests
             d.OrganisationLogo = logo;
         });
 
-        await Assert.ThrowsAsync<ArgumentException>(() => _service.CreateOrganisationAsync(dto, OwnerId, Roles.Owner));
+        await Assert.ThrowsAsync<ArgumentException>(() => _service.CreateOrganisationAsync(dto, OwnerId, Roles.User));
         await _organisations.DidNotReceiveWithAnyArgs().AddAsync(default!);
     }
 
@@ -204,16 +214,15 @@ public class OrganisationServiceTests
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => _service.RemoveFromOrganisationAsync(OrganisationId, AdminId, Roles.Admin, OwnerId));
         await Assert.ThrowsAsync<InvalidOperationException>(
-            () => _service.RemoveFromOrganisationAsync(OrganisationId, OwnerId, Roles.Owner, OwnerId));
+            () => _service.RemoveFromOrganisationAsync(OrganisationId, OwnerId, Roles.User, OwnerId));
     }
 
     [Fact]
     public async Task Transfer_swaps_owner_and_participant_roles()
     {
         var organisation = AddOrganisation();
-        _users.FindByIdAsync(MemberId).Returns(new User { Id = MemberId, Role = Roles.Owner });
 
-        await _service.TransferOwnershipAsync(OrganisationId, OwnerId, Roles.Owner, MemberId);
+        await _service.TransferOwnershipAsync(OrganisationId, OwnerId, Roles.User, MemberId);
 
         Assert.Equal(MemberId, organisation.OwnerId);
         Assert.Equal(OrganisationMemberRole.Owner, organisation.Members.Single(m => m.MemberId == MemberId).Role);
@@ -221,14 +230,13 @@ public class OrganisationServiceTests
     }
 
     [Fact]
-    public async Task Transfer_requires_a_member_with_the_owner_role()
+    public async Task Transfer_requires_a_member_who_is_not_the_owner_yet()
     {
         AddOrganisation();
-        _users.FindByIdAsync(MemberId).Returns(new User { Id = MemberId, Role = Roles.User });
 
-        foreach (var target in new[] { OwnerId, StrangerId, MemberId })
+        foreach (var target in new[] { OwnerId, StrangerId })
             await Assert.ThrowsAsync<InvalidOperationException>(
-                () => _service.TransferOwnershipAsync(OrganisationId, OwnerId, Roles.Owner, target));
+                () => _service.TransferOwnershipAsync(OrganisationId, OwnerId, Roles.User, target));
     }
 
     [Theory]

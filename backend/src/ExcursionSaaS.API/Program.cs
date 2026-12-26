@@ -2,6 +2,7 @@ using ExcursionSaaS.API.Extensions;
 using ExcursionSaaS.API.Services;
 using ExcursionSaaS.Application;
 using ExcursionSaaS.Application.Interfaces;
+using ExcursionSaaS.Application.Interfaces.Security;
 using ExcursionSaaS.Infrastructure;
 using ExcursionSaaS.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -10,6 +11,7 @@ using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using System.Net;
+using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
 
@@ -135,6 +137,16 @@ builder.Services.AddAuthentication(options =>
                 context.Token = token;
             }
             return Task.CompletedTask;
+        },
+        // The signature proves who issued the token. This checks that it has not been revoked since.
+        OnTokenValidated = async context =>
+        {
+            var validator = context.HttpContext.RequestServices.GetRequiredService<ISessionValidator>();
+            var isValid = await validator.IsValidAsync(
+                context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier),
+                context.Principal?.FindFirstValue(ISessionValidator.VersionClaim));
+            if (!isValid)
+                context.Fail("The session is no longer valid.");
         }
     };
 });
@@ -143,6 +155,7 @@ builder.Services.AddAuthorization();
 #endregion
 
 #region Rate Limiting
+builder.Services.AddSingleton<LogoUploadLimitFilter>();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -201,6 +214,7 @@ app.UseStaticFiles(new StaticFileOptions
     OnPrepareResponse = context =>
         context.Context.Response.Headers["X-Content-Type-Options"] = "nosniff"
 });
+// Before authentication, so requests over the limit per IP address never reach the database.
 app.UseRateLimiter();
 
 app.UseAuthentication();

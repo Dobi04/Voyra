@@ -11,8 +11,8 @@ export type AuditLogEntry = {
   ipAddress: string | null;
 };
 
-export const AUDIT_ACTION_OPTIONS = ['Create', 'Update', 'Delete', 'Login', 'LoginFailed'] as const;
+export const AUDIT_ACTION_OPTIONS = ['Create', 'Update', 'Delete', 'Login', 'LoginFailed', 'PasswordReset'] as const;
 
 export function formatAuditAction(action: number): string {
-  return ['Create', 'Update', 'Delete', 'Login', 'Login Failed'][action] ?? 'Unknown';
+  return ['Create', 'Update', 'Delete', 'Login', 'Login Failed', 'Password Reset'][action] ?? 'Unknown';
 }

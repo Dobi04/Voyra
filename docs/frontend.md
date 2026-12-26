@@ -10,15 +10,13 @@ passes `theme` and `openAuth` to pages through the router's outlet context.
 | Route | Access |
 | --- | --- |
 | `/`, `/organisations`, `/organisations/:id` | Everyone |
-| `/organisations/:id/workspace`, `/joined-organisations`, `/payments` | Signed in |
-| `/my-organisations` | Owner, Admin |
+| `/organisations/:id/workspace`, `/my-organisations`, `/joined-organisations`, `/payments`, `/account` | Signed in |
 | `/admin` | Admin |
 
 `ProtectedRoute.tsx` enforces access and `navigation.ts` decides which links are shown. Change
 them together. They only improve the interface: the API enforces permissions.
 
-`/payments` is a placeholder, because payments are not implemented yet. Its role buttons are temporary and only
-demonstrate how roles work.
+`/payments` is a placeholder, because payments are not implemented yet.
 
 ## Authentication state
 
@@ -31,6 +29,9 @@ and `role`, for display.
    browser's `storage` event keeps other tabs in sync.
 
 An API endpoint should therefore return 403, not 401, when a signed-in user lacks permission.
+
+`useAuth` accepts only the roles `User` and `Admin`. A browser may still store the removed `Owner` role, which counts
+as signed out until `/api/Auth/me` answers and corrects the stored values.
 
 ## Loading data
 

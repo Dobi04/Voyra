@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import type { getThemeClasses } from '../lib/themeClasses';
 import type { Theme } from '../hooks/useTheme';
 
@@ -40,10 +41,14 @@ export default function Header({
           </button>
 
           {isLoggedIn ? (
-            <div className="flex items-center gap-2 rounded-full border border-brand-400/40 bg-brand-500/10 px-2.5 py-1.5">
+            <Link
+              to="/account"
+              aria-label={`My account: ${username}`}
+              className="flex items-center gap-2 rounded-full border border-brand-400/40 bg-brand-500/10 px-2.5 py-1.5 transition hover:border-brand-400 hover:bg-brand-500/20"
+            >
               <span className={`text-[10px] uppercase tracking-[0.18em] ${classes.subtleText}`}>Welcome</span>
               <span className="text-xs font-semibold text-brand-500">{username}</span>
-            </div>
+            </Link>
           ) : (
             <>
               <button

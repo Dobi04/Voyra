@@ -5,6 +5,7 @@ Each page explains how a part of Voyra works and why it was built that way.
 | Page | Covers | Main commits |
 | --- | --- | --- |
 | [Authentication](authentication.md) | Registration, verification, login, cookies, rate limits | `0daf677`, `9dcf034`, `e9f1309`, `64e6cda` |
+| [My account](account.md) | Viewing and editing your own details | - |
 | [Organisations](organisations.md) | Visibility, membership, permissions, discovery, logos | `e629a33`, `17a7c4d`, `3b0505f`, `ba674a8`, `e3b081d` |
 | [Audit log](audit-log.md) | What is recorded, how, and how to read it | `51ca0e3`, `364cbaa`, `74d2c6c` |
 | [Database](database.md) | Schema, migrations, enums, replication | `df8a520`, `1d1745e`, `004a9a5`, `3134404` |

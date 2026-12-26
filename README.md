@@ -12,6 +12,8 @@ The code uses the project's original name, `ExcursionSaaS`, for namespaces and p
 | Area | State |
 | --- | --- |
 | Registration with a 6-digit email code, login, logout | Implemented |
+| Password reset with an emailed code | Implemented |
+| My account page: view details, change name and surname | Implemented |
 | Organisations: browse, search, create, edit, delete, join, leave, transfer ownership | Implemented |
 | Top organisations by popularity or distance | Implemented |
 | Logo upload (PNG, JPG, WEBP, up to 2 MB) | Implemented |
@@ -39,12 +41,36 @@ backend/
 frontend/src/                       React application
 docs/                               How each feature works, and why
 docker/                             MySQL images and the replication script
-docker-compose.yml                  MySQL source (3306) and replicas (3307, 3308)
+docker-compose.yml                  The whole application, and optional MySQL replicas
 ```
 
 See the [project documentation](docs/README.md) for how each feature works.
 
 ## Getting started
+
+### Quick start with Docker
+
+You need only Docker Desktop. Copy the example file and replace **every** placeholder in it. You can generate
+`Jwt__Key` with `openssl rand -base64 48`.
+
+```sh
+cp .env.example .env
+docker compose up -d --build
+```
+
+Open `http://localhost:8080`, or `http://localhost:8080/swagger` for the API. Migrations are applied before the
+API starts. Sign in with one of the [test accounts](docs/testing.md#test-accounts) and your `Seed__Password`.
+
+- Run the same command after pulling changes. Afterwards, the containers start together with Docker.
+- `docker compose stop` stops the application and keeps the data. `docker compose logs api` shows the API log.
+- If a start fails, `docker compose logs migrate` shows whether a migration was the reason.
+- Registration needs a real SMTP account in `.env`. Everything else works without it.
+- **Port already in use?** Set another `APP_PORT` or `MYSQL_PORT` in `.env`.
+
+The images contain a finished build, so code changes appear only after `--build`. To develop with hot reload, use
+the steps below. They can share the same database.
+
+## Development setup
 
 ### Prerequisites
 
@@ -84,7 +110,7 @@ GRANT ALL PRIVILEGES ON `excursion\_db`.* TO 'app'@'%';
 
 ### 3. Configure the backend
 
-The backend does **not** read the root `.env` file. For local development, create
+Outside Docker, the backend does **not** read the root `.env` file. For local development, create
 `backend/src/ExcursionSaaS.API/appsettings.Development.json`. Git ignores this file. With Docker, the port
 and password must match `MYSQL_PORT` and `MYSQL_APP_PASSWORD` in `.env`.
 
@@ -110,7 +136,7 @@ and password must match `MYSQL_PORT` and `MYSQL_APP_PASSWORD` in `.env`.
 }
 ```
 
-You can generate a JWT key with `openssl rand -base64 48`. To get a ready-made account for each role, see
+You can generate a JWT key with `openssl rand -base64 48`. To get ready-made accounts for each role, see
 [Test accounts](docs/testing.md#test-accounts).
 
 ### 4. Apply migrations and run the API
@@ -150,7 +176,7 @@ In environment variables, replace `:` with `__`, for example `Jwt__Key`.
 | `Jwt:Key` | Yes | At least 32 bytes; the API refuses to start otherwise |
 | `Jwt:Issuer`, `Jwt:Audience` | Yes | The API refuses to start without them |
 | `Jwt:ExpirationMinutes` | Yes | Lifetime of the token and its cookie |
-| `Smtp:Host`, `Smtp:Port`, `Smtp:Username`, `Smtp:Password` | For registration | Read when an email is sent |
+| `Smtp:Host`, `Smtp:Port`, `Smtp:Username`, `Smtp:Password` | For registration and password reset | Read when an email is sent |
 | `Smtp:From`, `Smtp:EnableSsl` | No | Default to the username and `true` |
 | `Cors:AllowedOrigins:0`, `:1`, ... | In production | Defaults to `http://localhost:5173` |
 | `Uploads:Path` | No | Defaults to `uploads/` in the API folder |
@@ -169,10 +195,13 @@ replication.
 The script needs a POSIX shell and the `mysql` client on your machine:
 
 ```sh
-docker compose up -d --build
+docker compose up -d --build mysql-master mysql-slave1 mysql-slave2
 export ROOT_PASS='...' REPL_USER='repl' REPL_PASS='...'
 sh docker/setup-replication.sh
 ```
+
+Then `docker compose up -d --build` applies the migrations and starts the application. It does not start the
+replicas, which belong to the `replication` profile.
 
 The script asks you to type the database name before it deletes anything. `--yes` skips the question.
 `ROOT_PASS`, `REPL_USER` and `REPL_PASS` must match `.env`, where `ROOT_PASS` equals `MYSQL_ROOT_PASSWORD`.
@@ -184,11 +213,12 @@ All routes start with `/api`. Swagger documents the request and response bodies.
 
 | Route | Access |
 | --- | --- |
-| `POST /Auth/register`, `/Auth/verify-email`, `/Auth/resend-code`, `/Auth/login`, `/Auth/logout` | Public |
+| `POST /Auth/register`, `/Auth/verify-email`, `/Auth/resend-code`, `/Auth/login`, `/Auth/logout`, `/Auth/forgot-password`, `/Auth/reset-password` | Public |
 | `GET /Auth/me` | Public; empty values when signed out |
+| `GET`, `PUT /Account` | Signed in; own account only |
 | `GET /Organisation`, `/Organisation/top`, `/Organisation/{id}` | Public; private organisations are visible to members only |
 | `GET /Organisation/joined`, `POST /Organisation/{id}/join`, `DELETE /Organisation/{id}/leave` | Signed in |
-| `GET /Organisation/owned`, `POST /Organisation`, `POST /Organisation/logo` | Owner or Admin role |
+| `GET /Organisation/owned`, `POST /Organisation`, `POST /Organisation/logo` | Signed in; a user can own up to 2 organisations when creating one, and upload 10 logos per hour |
 | `PUT`, `DELETE /Organisation/{id}`, `DELETE /Organisation/{id}/members/{memberId}`, `POST /Organisation/{id}/promote/{memberId}` | That organisation's owner, or Admin |
 | `GET /AuditLog`, `/AuditLog/entity/{entityName}/{entityId}` | Admin |
 

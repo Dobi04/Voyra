@@ -1,6 +1,8 @@
-﻿using ExcursionSaaS.Application.Interfaces.AuditLogs;
+﻿using ExcursionSaaS.Application.Interfaces.Accounts;
+using ExcursionSaaS.Application.Interfaces.AuditLogs;
 using ExcursionSaaS.Application.Interfaces.Authentication;
 using ExcursionSaaS.Application.Interfaces.Organisations;
+using ExcursionSaaS.Application.Interfaces.Security;
 using ExcursionSaaS.Application.Services;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -12,6 +14,9 @@ namespace ExcursionSaaS.Application
         public static IServiceCollection AddApplication(this IServiceCollection services)
         {
             services.AddScoped<IAuthServices, AuthService>();
+            services.AddScoped<IAccountService, AccountService>();
+            services.AddScoped<IPasswordResetService, PasswordResetService>();
+            services.AddScoped<ISessionValidator, SessionValidator>();
             services.AddScoped<IOrganisationService, OrganisationService>();
             services.AddScoped<IAuditLogServices, AuditLogService>();
             services.AddScoped<ILogoService, LogoService>();

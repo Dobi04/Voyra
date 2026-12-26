@@ -20,6 +20,8 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations
 
             builder.Property(u => u.Role).HasConversion<string>().HasMaxLength(20).IsRequired();
 
+            builder.Property(u => u.SessionVersion).IsRequired().HasDefaultValue(0);
+
             builder.Property(u => u.isEmailVerified).IsRequired().HasDefaultValue(false);
 
             builder.HasIndex(u => u.Username).IsUnique();

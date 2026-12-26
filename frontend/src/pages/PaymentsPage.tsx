@@ -1,10 +1,6 @@
-import { useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { changeRole } from '../api/auth';
 import paymentDark from '../assets/icons/payement-dark.png';
 import paymentLight from '../assets/icons/payement-light.png';
-import { useAuth } from '../hooks/useAuth';
-import { getErrorMessage } from '../lib/http';
 import type { LayoutOutletContext } from '../layouts/MainLayout';
 
 const plannedFeatures = [
@@ -13,35 +9,15 @@ const plannedFeatures = [
   { title: 'Payment methods', description: 'Choose how you want to pay.' },
 ];
 
-const roleButtonClasses = 'rounded-2xl voyra-gradient px-4 py-3 text-sm font-semibold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50';
-
-/** Payments are not implemented yet. The role buttons are temporary, for demonstrations only. */
+/** Payments are not implemented yet. */
 export default function PaymentsPage() {
   const outletContext = useOutletContext<LayoutOutletContext | undefined>();
   const isDark = outletContext?.theme === 'dark';
-  const { role, refresh } = useAuth();
-  const [isChangingRole, setIsChangingRole] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const cardClasses = isDark ? 'border-slate-800 bg-slate-900' : 'border-slate-200 bg-white';
   const titleClasses = isDark ? 'text-white' : 'text-slate-900';
   const textClasses = isDark ? 'text-slate-300' : 'text-slate-600';
   const accentClasses = isDark ? 'border-brand-500/30 bg-brand-500/10 text-brand-300' : 'border-brand-200 bg-brand-50 text-brand-700';
-
-  const handleRoleChange = async (nextRole: string) => {
-    setIsChangingRole(true);
-    setError(null);
-    try {
-      const result = await changeRole(nextRole);
-      localStorage.setItem('role', result.role);
-      window.dispatchEvent(new Event('auth:changed'));
-      refresh();
-    } catch (requestError) {
-      setError(getErrorMessage(requestError, 'Failed to change role.'));
-    } finally {
-      setIsChangingRole(false);
-    }
-  };
 
   return (
     <section className="space-y-4" aria-label="Payments page">
@@ -67,24 +43,6 @@ export default function PaymentsPage() {
           </li>
         ))}
       </ul>
-
-      <div className={`rounded-2xl border p-5 shadow-sm ${cardClasses}`}>
-        <p className={`rounded-xl border px-4 py-3 text-sm ${accentClasses}`}>
-          This section is only here to demonstrate how roles work. It is not part of the final page.
-        </p>
-        <h2 className={`mt-5 text-lg font-bold ${titleClasses}`}>Account type</h2>
-        <p className={`mt-2 text-sm ${textClasses}`}>Current role: {role}</p>
-        {error && <p role="alert" className={`mt-3 text-sm ${isDark ? 'text-rose-300' : 'text-rose-700'}`}>{error}</p>}
-        {role === 'Admin' ? (
-          <p className={`mt-3 text-sm ${textClasses}`}>Administrator accounts cannot change their role here.</p>
-        ) : (
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            <button type="button" disabled={isChangingRole || role === 'User'} onClick={() => handleRoleChange('User')} className={roleButtonClasses}>Become Member</button>
-            {/* The role enum has no Organizer, so this maps to Owner. */}
-            <button type="button" disabled={isChangingRole || role === 'Owner'} onClick={() => handleRoleChange('Owner')} className={roleButtonClasses}>Become Organizer</button>
-          </div>
-        )}
-      </div>
     </section>
   );
 }

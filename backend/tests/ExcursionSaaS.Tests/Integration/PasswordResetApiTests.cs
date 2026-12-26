@@ -33,17 +33,7 @@ public class PasswordResetApiTests(ApiFactory api)
     private static async Task<HttpStatusCode> Login(HttpClient client, User user, string password) =>
         (await client.PostAsJsonAsync("/api/Auth/login", new { username = user.Username, password })).StatusCode;
 
-    // Emails are sent in the background, after the response.
-    private async Task<string> WaitForEmail(string address, string expected)
-    {
-        for (var i = 0; i < 100; i++)
-        {
-            if (api.Email.LastBody.TryGetValue(address, out var body) && body.Contains(expected))
-                return body;
-            await Task.Delay(50);
-        }
-        throw new TimeoutException($"No email with '{expected}' arrived.");
-    }
+    private Task<string> WaitForEmail(string address, string expected) => api.Email.WaitForAsync(address, expected);
 
     private async Task<string> RequestCode(HttpClient client, User user)
     {

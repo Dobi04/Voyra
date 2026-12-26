@@ -20,6 +20,9 @@ public class AuthApiTests(ApiFactory api)
         name = "Ana", surname = "Anic", username = name, email = $"{name}@example.test", password = "password1"
     };
 
+    private async Task<string> WaitForCode(string email) =>
+        Regex.Match(await api.Email.WaitForAsync(email, "</strong>"), ">([0-9]{6})</strong>").Groups[1].Value;
+
     private static async Task<string?> CurrentRole(HttpClient client) =>
         (await client.GetFromJsonAsync<JsonElement>("/api/Auth/me")).GetProperty("role").GetString();
 
@@ -33,7 +36,7 @@ public class AuthApiTests(ApiFactory api)
         Assert.Equal(HttpStatusCode.Unauthorized,
             (await client.PostAsJsonAsync("/api/Auth/login", new { username = name, password = "password1" })).StatusCode);
 
-        var code = Regex.Match(api.Email.LastBody[$"{name}@example.test"], ">([0-9]{6})</strong>").Groups[1].Value;
+        var code = await WaitForCode($"{name}@example.test");
         var verified = await client.PostAsJsonAsync("/api/Auth/verify-email", new { email = $"{name}@example.test", code });
         verified.EnsureSuccessStatusCode();
         Assert.Equal("User", await CurrentRole(client));
@@ -58,6 +61,35 @@ public class AuthApiTests(ApiFactory api)
             Assert.Contains(AuditAction.LoginFailed, actions);
             Assert.Contains(AuditAction.Login, actions);
         });
+    }
+
+    [MySqlFact]
+    public async Task Registration_gives_the_same_answer_when_the_email_cannot_be_sent()
+    {
+        var name = NewName();
+        var email = $"{name}@example.test";
+        var (_, existing) = await api.SignInAsync(Roles.User);
+        var client = api.CreateApiClient();
+        api.Email.Failing[email] = 0;
+
+        var first = await client.PostAsJsonAsync("/api/Auth/register", Registration(name));
+        await api.Email.WaitForFailureAsync(email);
+        var repeated = await client.PostAsJsonAsync("/api/Auth/register", Registration(name));
+        var taken = await client.PostAsJsonAsync("/api/Auth/register", Registration(existing.Username));
+
+        Assert.All(new[] { first, repeated, taken }, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
+        var answer = await first.Content.ReadAsStringAsync();
+        Assert.Equal(answer, await repeated.Content.ReadAsStringAsync());
+        Assert.Equal(answer, await taken.Content.ReadAsStringAsync());
+
+        // Once the mail server works again and the resend interval has passed, a new code completes the registration.
+        api.Email.Failing.TryRemove(email, out _);
+        await api.WithDbAsync(db => db.PendingUserRegistrations.Where(r => r.Email == email)
+            .ExecuteUpdateAsync(set => set.SetProperty(r => r.LastCodeSentAt, DateTime.UtcNow.AddMinutes(-2))));
+        (await client.PostAsJsonAsync("/api/Auth/resend-code", new { email })).EnsureSuccessStatusCode();
+        var code = await WaitForCode(email);
+        (await client.PostAsJsonAsync("/api/Auth/verify-email", new { email, code })).EnsureSuccessStatusCode();
+        Assert.Equal("User", await CurrentRole(client));
     }
 
     [MySqlFact]

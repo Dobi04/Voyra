@@ -20,6 +20,16 @@ namespace ExcursionSaaS.Infrastructure.Persistence
             // Add or remove entities as needed.
         };
 
+        // Replaced with *** in every audited entity. Add each new secret column, also in entities that are not audited yet.
+        private static readonly HashSet<string> SecretColumns = new(StringComparer.OrdinalIgnoreCase)
+        {
+            nameof(User.PasswordHash),
+            nameof(UserCode.CodeHash),
+            nameof(PendingUserRegistration.VerificationCode),
+            nameof(UserMfa.Secret),
+            nameof(UserMfa.PendingSecret)
+        };
+
         private readonly ICurrentUserService _currentUserService;
         private List<PendingAuditEntry>? _pendingEntries;
 
@@ -116,9 +126,7 @@ namespace ExcursionSaaS.Infrastructure.Persistence
                     continue;
 
                 var value = useOriginalValues ? property.OriginalValue : property.CurrentValue;
-                values[property.Metadata.Name] = property.Metadata.Name.Equals("PasswordHash", StringComparison.OrdinalIgnoreCase)
-                    ? "***"
-                    : value;
+                values[property.Metadata.Name] = SecretColumns.Contains(property.Metadata.Name) ? "***" : value;
             }
 
             return values.Count == 0 ? null : JsonSerializer.Serialize(values);

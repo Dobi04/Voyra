@@ -18,5 +18,11 @@ public interface IUserRepository
     Task AddPendingAsync(PendingUserRegistration registration);
     Task RemovePendingAsync(PendingUserRegistration registration);
     Task SaveChangesAsync();
+
+    /// <summary>
+    /// Saves a user whose SessionVersion was increased. If another request has increased it too, uses an even higher
+    /// number, so the sessions from that request are revoked as well.
+    /// </summary>
+    Task SaveAndRevokeSessionsAsync(User user);
     #endregion
 }

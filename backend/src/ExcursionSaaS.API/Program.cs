@@ -186,6 +186,9 @@ builder.Services.AddRateLimiter(options =>
 #region App Pipeline
 var app = builder.Build();
 
+// Stops the start without a valid Mfa:EncryptionKey. Migrations only build the application, so they do not need the key.
+_ = app.Services.GetRequiredService<ISecretProtector>();
+
 if (forwardedHeadersEnabled)
     app.UseForwardedHeaders();
 

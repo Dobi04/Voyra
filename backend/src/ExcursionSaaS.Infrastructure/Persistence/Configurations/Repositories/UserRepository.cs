@@ -36,6 +36,27 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories
 
         public async Task SaveChangesAsync() => await _appDbContext.SaveChangesAsync();
 
+        public async Task SaveAndRevokeSessionsAsync(User user)
+        {
+            while (true)
+            {
+                try
+                {
+                    await _appDbContext.SaveChangesAsync();
+                    return;
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    // Without a stored version, the account was deleted and trying again would never succeed.
+                    if (await GetSessionVersionAsync(user.Id) is not { } storedVersion)
+                        throw;
+
+                    _appDbContext.Entry(user).Property(u => u.SessionVersion).OriginalValue = storedVersion;
+                    user.SessionVersion = storedVersion + 1;
+                }
+            }
+        }
+
         public async Task<User?> FindByIdAsync(int id) => await _appDbContext.Users.FirstOrDefaultAsync(u => u.Id == id);
 
         public Task<int?> GetSessionVersionAsync(int id) => _appDbContext.Users

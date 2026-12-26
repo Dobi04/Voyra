@@ -20,7 +20,8 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations
 
             builder.Property(u => u.Role).HasConversion<string>().HasMaxLength(20).IsRequired();
 
-            builder.Property(u => u.SessionVersion).IsRequired().HasDefaultValue(0);
+            // Two simultaneous changes must not write the same number, or a session of one would survive the other.
+            builder.Property(u => u.SessionVersion).IsRequired().HasDefaultValue(0).IsConcurrencyToken();
 
             builder.Property(u => u.isEmailVerified).IsRequired().HasDefaultValue(false);
 

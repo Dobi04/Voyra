@@ -79,7 +79,7 @@ public class PasswordResetService : IPasswordResetService
             IpAddress = _currentUserService.IpAddress,
             Timestamp = DateTime.UtcNow
         });
-        await _userRepository.SaveChangesAsync();
+        await _userRepository.SaveAndRevokeSessionsAsync(user);
 
         _emailQueue.Enqueue(new QueuedEmail(user.Email, PasswordChangedEmail.Subject, PasswordChangedEmail.BuildHtml(user.Name)));
 

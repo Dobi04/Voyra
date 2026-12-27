@@ -8,6 +8,10 @@
         public string OrganisationDescription { get; set; } = string.Empty;
         public int OwnerId { get; set; }
         public bool IsMember { get; set; }
+        /// <summary>The requester's role in this organisation, or null for others.</summary>
+        public string? MyRole { get; set; }
+        /// <summary>The requester's own role has no additional rights until they turn on MFA.</summary>
+        public bool IsWaitingForMfa { get; set; }
         public string OwnerUsername { get; set; } = string.Empty;
         public string Visibility { get; set; } = string.Empty;
         public string Status { get; set; } = string.Empty;

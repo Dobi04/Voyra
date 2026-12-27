@@ -1,6 +1,7 @@
 # Audit log
 
-Code: `AuditSaveChangesInterceptor`, `AuthService`, `MfaService`, `SecondFactorVerifier`, `AuditLogService`, `AuditLogController`.
+Code: `AuditSaveChangesInterceptor`, `AuthService`, `MfaService`, `SecondFactorVerifier`, `GoogleSignInService`,
+`GoogleLinker`, `GoogleAccountService`, `OrganisationService`, `AuditLogService`, `AuditLogController`.
 
 ## What is recorded
 
@@ -10,11 +11,17 @@ Code: `AuditSaveChangesInterceptor`, `AuthService`, `MfaService`, `SecondFactorV
 - **Two-factor authentication:** `MfaEnabled`, `MfaDisabled`, `MfaAppReplaced` and `MfaRecoveryCodesCreated`, written by
   `MfaService`, and `MfaFailed`, written by `SecondFactorVerifier` with the action and reason. With MFA on, `Login` is
   written after the second step and says which kind of code was used. Codes and keys are never included.
+- **Google:** `GoogleConnected` and `GoogleDisconnected`. A sign-in with Google is an ordinary `Login` or `LoginFailed` with
+  `Method: Google`, and a refused one also has a `Reason`. An attempt that matches no account is not in the audit log.
+  Tokens, codes and the Google ID are never included.
+- **Roles in organisations:** `OrganisationRoleChanged`, saved in the history of the `Organisation`, with the member and
+  the names of the old and new role. The automatic entry for `OrganisationMember` has only the number of the role. A
+  transfer of ownership has only the automatic entries.
 - **Password resets:** `PasswordReset`, written by `PasswordResetService`. The code and password are never included.
 
 Each entry has the user, IP address, UTC time, and old and new values as JSON. Updates store only
 the changed columns. The columns in `SecretColumns` in the interceptor, such as
-`PasswordHash`, are replaced with `***`; add any new secret column there.
+`PasswordHash` and `GoogleSubject`, are replaced with `***`; add any new secret column there.
 
 ## Limitations
 
@@ -35,4 +42,5 @@ Both endpoints require the `Admin` role:
 - `GET /api/AuditLog/entity/{entityName}/{entityId}` returns the history of one record.
 
 Actions are numbers in responses: 0 Create, 1 Update, 2 Delete, 3 Login, 4 LoginFailed, 5 PasswordReset,
-6 MfaEnabled, 7 MfaDisabled, 8 MfaAppReplaced, 9 MfaRecoveryCodesCreated, 10 MfaFailed.
+6 MfaEnabled, 7 MfaDisabled, 8 MfaAppReplaced, 9 MfaRecoveryCodesCreated, 10 MfaFailed,
+11 GoogleConnected, 12 GoogleDisconnected, 13 OrganisationRoleChanged.

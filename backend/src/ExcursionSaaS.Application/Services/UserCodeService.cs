@@ -16,6 +16,9 @@ public class UserCodeService : IUserCodeService
     public const int MaxCodesPerPeriod = 5;
     private const int PeriodHours = 1;
 
+    public const string LimitMessage =
+        "A code was sent recently. Wait a minute before asking for another. You can get up to 5 codes per hour.";
+
     // No characters that are easy to confuse, such as 0 and O or 1 and I.
     internal const string CodeAlphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
     private const int CodeLength = 8;

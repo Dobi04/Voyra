@@ -30,7 +30,7 @@ public class PasswordResetServiceTests
         _users.FindByEmailAsync(Email).Returns(_user);
         _codes.TryConsumeAsync(Arg.Any<int>(), Arg.Any<string>()).Returns(true);
         _codes.TryUseAttemptAsync(Arg.Any<int>(), Arg.Any<int>()).Returns(true);
-        _service = new PasswordResetService(_users, new UserCodeService(_users, _codes, _hasher), _hasher, _emails, _audit, Substitute.For<ICurrentUserService>());
+        _service = new PasswordResetService(_users, new UserCodeService(_users, _codes, _hasher), Substitute.For<IPasswordAttemptRepository>(), _hasher, _emails, _audit, Substitute.For<ICurrentUserService>());
     }
 
     private UserCode AddCode(Action<UserCode>? change = null)
@@ -131,7 +131,7 @@ public class PasswordResetServiceTests
 
         await Reset(typed);
 
-        Assert.True(_hasher.Verify("new-password", _user.PasswordHash));
+        Assert.True(_hasher.Verify("new-password", _user.PasswordHash!));
         Assert.Equal(4, _user.SessionVersion);
         await _audit.Received(1).AddAsync(Arg.Is<AuditLog>(a =>
             a.Action == AuditAction.PasswordReset && a.UserId == 7 && a.OldValues == null && a.NewValues == null));

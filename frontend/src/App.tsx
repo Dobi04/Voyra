@@ -1,17 +1,18 @@
 import { useEffect } from 'react';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import MainLayout from './layouts/MainLayout';
 import { RequireAdmin, RequireAuth } from './components/ProtectedRoute';
 import HomePage from './pages/HomePage';
 import OrganisationsPage from './pages/OrganisationsPage';
 import OrganisationDetailsPage from './pages/OrganisationDetailsPage';
-import OrganisationWorkspacePage from './pages/OrganisationWorkspacePage';
 import MyOrganisationsPage from './pages/MyOrganisationsPage';
 import JoinedOrganisationsPage from './pages/JoinedOrganisationsPage';
 import PaymentsPage from './pages/PaymentsPage';
 import AdminPage from './pages/AdminPage';
 import AccountPage from './pages/AccountPage';
 import MfaPage from './pages/MfaPage';
+import GooglePage from './pages/GooglePage';
+import GoogleReturnPage from './pages/GoogleReturnPage';
 import AccountsWithoutMfaPage from './pages/AccountsWithoutMfaPage';
 import { apiClient } from './api/client';
 import axios from 'axios';
@@ -47,16 +48,19 @@ function App() {
       <Routes>
         <Route element={<MainLayout />}>
           <Route path="/" element={<HomePage />} />
+          <Route path="/auth/google" element={<GoogleReturnPage />} />
           <Route path="/organisations" element={<OrganisationsPage />} />
           <Route path="/organisations/:id" element={<OrganisationDetailsPage />} />
+          {/* The old address, kept for saved links. */}
+          <Route path="/organisations/:id/workspace" element={<Navigate to=".." relative="path" replace />} />
 
           <Route element={<RequireAuth />}>
-            <Route path="/organisations/:id/workspace" element={<OrganisationWorkspacePage />} />
             <Route path="/my-organisations" element={<MyOrganisationsPage />} />
             <Route path="/joined-organisations" element={<JoinedOrganisationsPage />} />
             <Route path="/payments" element={<PaymentsPage />} />
             <Route path="/account" element={<AccountPage />} />
             <Route path="/account/mfa" element={<MfaPage />} />
+            <Route path="/account/google" element={<GooglePage />} />
           </Route>
 
           <Route element={<RequireAdmin />}>

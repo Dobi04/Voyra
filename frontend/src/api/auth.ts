@@ -18,3 +18,9 @@ export async function resetPassword(data: { email: string; code: string; newPass
   const response = await apiClient.post<MessageResult>('/api/Auth/reset-password', data);
   return response.data.message;
 }
+
+/** Null when nobody is signed in. */
+export async function getCurrentUser(): Promise<SignedInUser | null> {
+  const { username, role } = (await apiClient.get<{ username: string | null; role: string | null }>('/api/Auth/me')).data;
+  return username && role ? { username, role } : null;
+}

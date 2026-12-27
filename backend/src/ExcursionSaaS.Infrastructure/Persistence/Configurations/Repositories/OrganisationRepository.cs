@@ -73,6 +73,9 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories
 
         public Task<int> CountOwnedByUserAsync(int ownerId) => _appDbContext.Organisations.CountAsync(o => o.OwnerId == ownerId);
 
+        public Task<bool> HasAnyRoleAsync(int userId, IReadOnlyCollection<OrganisationMemberRole> roles) =>
+            _appDbContext.OrganisationMembers.AnyAsync(m => m.MemberId == userId && roles.Contains(m.Role));
+
         public Task<Organisation?> GetOrganisationByIdAsync(int organisationId)
         {
             var organisation = _appDbContext.Organisations
@@ -80,6 +83,47 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories
                 .Include(o => o.Owner)
                 .FirstOrDefaultAsync(o => o.Id == organisationId);
             return organisation;
+        }
+
+        public Task<OrganisationAccessProjectionDTO?> GetAccessAsync(int organisationId, int userId)
+        {
+            return _appDbContext.Organisations
+                .AsNoTracking()
+                .Where(o => o.Id == organisationId)
+                .Select(o => new OrganisationAccessProjectionDTO
+                {
+                    OwnerId = o.OwnerId,
+                    Visibility = o.Visibility,
+                    Status = o.Status,
+                    HasMembership = o.Members.Any(m => m.MemberId == userId)
+                })
+                .FirstOrDefaultAsync();
+        }
+
+        public async Task<(List<OrganisationMemberDTO> Items, int TotalCount)> GetMembersAsync(int organisationId, int page, int pageSize)
+        {
+            var query = _appDbContext.OrganisationMembers
+                .AsNoTracking()
+                .Where(m => m.OrganisationId == organisationId);
+
+            var totalCount = await query.CountAsync();
+
+            var items = await query
+                .OrderByDescending(m => m.Role == OrganisationMemberRole.Owner)
+                .ThenBy(m => m.JoinedAt)
+                .ThenBy(m => m.Id)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .Select(m => new OrganisationMemberDTO
+                {
+                    MemberId = m.MemberId,
+                    Username = m.Member.Username,
+                    Role = m.Role.ToString(),
+                    JoinedAt = m.JoinedAt
+                })
+                .ToListAsync();
+
+            return (items, totalCount);
         }
 
         public async Task<(List<OrganisationSummaryProjectionDTO> Items, int TotalCount)> GetPagedAsync(string? search, string? type, int page, int pageSize)
@@ -194,11 +238,19 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories
 
         public Task SaveChangesAsync() => _appDbContext.SaveChangesAsync();
 
-        public async Task ExecuteWithUserLockAsync(int userId, Func<Task> action)
+        public Task ExecuteWithUserLockAsync(int userId, Func<Task> action) => ExecuteWithLocksAsync(null, userId, action);
+
+        public Task ExecuteWithOrganisationLockAsync(int organisationId, int? userId, Func<Task> action) =>
+            ExecuteWithLocksAsync(organisationId, userId, action);
+
+        private async Task ExecuteWithLocksAsync(int? organisationId, int? userId, Func<Task> action)
         {
             await using var transaction = await _appDbContext.Database.BeginTransactionAsync();
-            // Must stay the first statement: MySQL takes the snapshot for later reads only after the lock is granted.
-            await _appDbContext.Database.ExecuteSqlAsync($"SELECT `Id` FROM `User` WHERE `Id` = {userId} FOR UPDATE");
+            // The locks must stay the first statements: MySQL takes the snapshot for later reads only after they are granted.
+            if (organisationId != null)
+                await _appDbContext.Database.ExecuteSqlAsync($"SELECT `Id` FROM `Organisation` WHERE `Id` = {organisationId} FOR UPDATE");
+            if (userId != null)
+                await _appDbContext.Database.ExecuteSqlAsync($"SELECT `Id` FROM `User` WHERE `Id` = {userId} FOR UPDATE");
             await action();
             await transaction.CommitAsync();
         }

@@ -66,6 +66,16 @@ describe('LogoDropzone', () => {
     return onChange;
   };
 
+  it('shows the saved logo and removes it with the keyboard', async () => {
+    const onChange = vi.fn();
+    render(<LogoDropzone isDark={false} file={null} currentUrl="/api/uploads/logos/a.png" onChange={onChange} />);
+    expect(screen.getByAltText('Logo preview')).toHaveAttribute('src', '/api/uploads/logos/a.png');
+
+    screen.getByRole('button', { name: 'Remove' }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(onChange).toHaveBeenCalledWith(null);
+  });
+
   it('accepts an image', () => {
     const file = new File(['x'], 'logo.png', { type: 'image/png' });
     expect(drop(file)).toHaveBeenCalledWith(file);

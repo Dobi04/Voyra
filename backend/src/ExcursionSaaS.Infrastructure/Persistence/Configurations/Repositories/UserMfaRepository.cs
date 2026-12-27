@@ -23,6 +23,9 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories
 
         public Task<int> CountRecoveryCodesAsync(int userId) =>
             _appDbContext.MfaRecoveryCodes.CountAsync(c => c.UserId == userId);
+
+        public Task<List<int>> FindUsersWithoutMfaAsync(IReadOnlyCollection<int> userIds) =>
+            _appDbContext.Users.Where(u => userIds.Contains(u.Id) && u.MfaEnabledAt == null).Select(u => u.Id).ToListAsync();
         #endregion
 
         #region Changes

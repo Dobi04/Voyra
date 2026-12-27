@@ -13,6 +13,9 @@ namespace ExcursionSaaS.Infrastructure.Security
     {
         #region Constants and Constructor
         private const string UserClaim = "mfa_user";
+        private const string MethodClaim = "mfa_method";
+        private const string GoogleMethod = "google";
+        private const string GoogleSubjectClaim = "mfa_google_subject";
         private const string KeyPurpose = "voyra-mfa-login";
 
         private readonly SymmetricSecurityKey _key;
@@ -32,16 +35,22 @@ namespace ExcursionSaaS.Infrastructure.Security
         #endregion
 
         #region Tokens
-        public string Generate(User user)
+        public string Generate(User user, bool isGoogle = false, string? googleSubjectToConnect = null)
         {
+            List<Claim> claims =
+            [
+                new Claim(UserClaim, user.Id.ToString()),
+                new Claim(ISessionValidator.VersionClaim, user.SessionVersion.ToString())
+            ];
+            if (isGoogle)
+                claims.Add(new Claim(MethodClaim, GoogleMethod));
+            if (googleSubjectToConnect != null)
+                claims.Add(new Claim(GoogleSubjectClaim, googleSubjectToConnect));
+
             var token = new JwtSecurityToken(
                 issuer: _issuer,
                 audience: _audience,
-                claims:
-                [
-                    new Claim(UserClaim, user.Id.ToString()),
-                    new Claim(ISessionValidator.VersionClaim, user.SessionVersion.ToString())
-                ],
+                claims: claims,
                 expires: DateTime.UtcNow.AddMinutes(IMfaTokenService.ValidityMinutes),
                 signingCredentials: new SigningCredentials(_key, SecurityAlgorithms.HmacSha256));
 
@@ -66,7 +75,8 @@ namespace ExcursionSaaS.Infrastructure.Security
 
                 return int.TryParse(principal.FindFirst(UserClaim)?.Value, out var userId)
                     && int.TryParse(principal.FindFirst(ISessionValidator.VersionClaim)?.Value, out var sessionVersion)
-                        ? new MfaTokenClaims(userId, sessionVersion)
+                        ? new MfaTokenClaims(userId, sessionVersion,
+                            principal.FindFirst(MethodClaim)?.Value == GoogleMethod, principal.FindFirst(GoogleSubjectClaim)?.Value)
                         : null;
             }
             catch (Exception exception) when (exception is SecurityTokenException or ArgumentException)

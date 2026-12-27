@@ -12,6 +12,9 @@
         MfaDisabled = 7,
         MfaAppReplaced = 8,
         MfaRecoveryCodesCreated = 9,
-        MfaFailed = 10
+        MfaFailed = 10,
+        GoogleConnected = 11,
+        GoogleDisconnected = 12,
+        OrganisationRoleChanged = 13
     }
 }

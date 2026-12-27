@@ -244,12 +244,15 @@ public class MfaApiTests(ApiFactory api)
         { "GET", "/api/Account" }, { "PUT", "/api/Account" },
         { "GET", Mfa }, { "POST", $"{Mfa}/setup/email-code" }, { "POST", $"{Mfa}/setup" }, { "POST", $"{Mfa}/replace" },
         { "POST", $"{Mfa}/confirm" }, { "POST", $"{Mfa}/recovery-codes" }, { "POST", $"{Mfa}/disable" },
+        { "POST", "/api/Account/google/connect/start" }, { "POST", "/api/Account/google/connect/email-code" }, { "POST", "/api/Account/google/connect" },
+        { "POST", "/api/Account/google/disconnect/email-code" }, { "POST", "/api/Account/google/disconnect" }, { "POST", "/api/Account/google/confirm" },
         { "GET", "/api/Admin/accounts-without-mfa" }, { "GET", "/api/AuditLog" }, { "GET", "/api/AuditLog/entity/User/1" },
-        { "GET", "/api/Organisation/joined" }, { "GET", "/api/Organisation/owned" },
+        { "GET", "/api/Organisation/joined" }, { "GET", "/api/Organisation/owned" }, { "GET", "/api/Organisation/1/members" },
         { "POST", "/api/Organisation" }, { "POST", "/api/Organisation/logo" },
         { "PUT", "/api/Organisation/1" }, { "DELETE", "/api/Organisation/1" },
         { "POST", "/api/Organisation/1/join" }, { "DELETE", "/api/Organisation/1/leave" },
-        { "DELETE", "/api/Organisation/1/members/1" }, { "POST", "/api/Organisation/1/promote/1" }
+        { "DELETE", "/api/Organisation/1/members/1" }, { "POST", "/api/Organisation/1/promote/1" },
+        { "GET", "/api/Organisation/1/assignable-roles" }, { "PUT", "/api/Organisation/1/members/1/role" }
     };
 
     [MySqlFact]

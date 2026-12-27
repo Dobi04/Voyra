@@ -9,9 +9,20 @@ In development, the API can create accounts for every role at startup. With Dock
 ```json
 "Seed": {
   "Enabled": true,
-  "Password": "at-least-8-characters"
+  "Password": "at-least-8-characters",
+  "MfaKey": ""
 }
 ```
+
+`Seed:MfaKey` (`Seed__MfaKey` in `.env`) is optional. It turns two-factor authentication on for `seed-manager`. Create a
+key in Git Bash, Linux or macOS with `openssl rand 20 | base32`, or in PowerShell with:
+
+```powershell
+-join (1..32 | ForEach-Object { 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'[(Get-Random -Maximum 32)] })
+```
+
+Put it in the settings, and enter the same key in your authenticator app by hand, as a time-based key. The API refuses
+to start with an invalid key.
 
 Apply migrations, start the API and sign in with that password:
 
@@ -21,6 +32,10 @@ Apply migrations, start the API and sign in with that password:
 | `seed-owner` | User | Owner of all three seed organisations |
 | `seed-user` | User | Participant in Seed Free Tours |
 | `seed-driver` | User | Driver in Seed Free Tours |
+| `seed-manager` | User | Manager in Seed Free Tours, with MFA when `Seed:MfaKey` is set |
+| `seed-manager-no-mfa` | User | Manager in Seed Free Tours, waiting for MFA |
+| `seed-organiser` | User | Organiser in Seed Free Tours |
+| `seed-guide` | User | Guide in Seed Free Tours |
 
 The organisations cover the main cases: **Seed Free Tours** (public, free), **Seed Paid Tours**
 (public, paid) and **Seed Private Club** (private).
@@ -28,11 +43,13 @@ The organisations cover the main cases: **Seed Free Tours** (public, free), **Se
 - To try creating organisations, use `seed-user`, which owns none and may create 2. `seed-owner` is already above the
   limit, so it is always refused, and `seed-admin` has no limit.
 - Seeding runs only when the environment is `Development`, whatever the settings say.
-- It adds missing records and never resets existing ones. After changing `Seed:Password`, delete the seed
+- The key can also be added later: the next start turns MFA on if `seed-manager` has never set it up. After that,
+  changing the key does nothing. That account has no recovery codes until you create them.
+- It adds missing records and never resets existing ones. A member you removed does not come back. After changing `Seed:Password`, delete the seed
   organisations and accounts to create them again.
 - Never point a development configuration at a production database.
 
-The accounts start without two-factor authentication. Turning it on needs a code from an email, but their addresses do
+The other accounts start without two-factor authentication. Turning it on needs a code from an email, but their addresses do
 not exist. To try it locally, run a mail catcher such as [Mailpit](https://mailpit.axllent.org) and point the `Smtp`
 settings at it, with `Smtp:EnableSsl` set to `false`:
 
@@ -50,7 +67,7 @@ npm --prefix frontend test
 | Suite | Covers |
 | --- | --- |
 | `backend/tests/.../Unit` | Business rules, permissions, tokens, hashing, logo checks |
-| `backend/tests/.../Integration` | The real HTTP API with MySQL: cookies, authorization, queries, audit log, limits, two-factor authentication, seeding, the role migration |
+| `backend/tests/.../Integration` | The real HTTP API with MySQL: cookies, authorization, queries, audit log, limits, organisation roles, two-factor authentication, Google sign-in, seeding, the role and Google migrations |
 | `frontend/src/**/*.test.ts(x)` | Hooks, API client, route guards, forms and main pages |
 
 ### Integration tests
@@ -68,6 +85,9 @@ interrupted run can leave its database behind, which is safe to delete.
 
 Emails are captured in memory and never sent.
 
+Tests never call Google. `FakeGoogle` replaces the HTTP connection to it and signs tokens with its own key, so the real
+validation runs. It is part of the test project, and no setting of the API can switch to another provider.
+
 ### Continuous integration
 
 `.github/workflows/ci.yml` runs on pull requests to `development` and `master`, and after each merge. The
@@ -76,5 +96,5 @@ Emails are captured in memory and never sent.
 
 ### Not covered
 
-Sending through a real SMTP server, the Docker and replication scripts, the appearance of pages, and
+Signing in with the real Google, sending through a real SMTP server, the Docker and replication scripts, the appearance of pages, and
 full browser flows from the frontend to the API.

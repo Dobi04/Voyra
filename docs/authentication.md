@@ -1,7 +1,9 @@
 # Authentication
 
 Code: `AuthController`, `AuthService`, `JwtTokenGenerator`, and `AuthModal` in the frontend. For two-factor
-authentication: `MfaController`, `MfaService`, `SecondFactorVerifier`, and `MfaPage` in the frontend.
+authentication: `MfaController`, `MfaService`, `SecondFactorVerifier`, and `MfaPage` in the frontend. For Google:
+`GoogleAuthController`, `GoogleAccountController`, `GoogleSignInService`, `GoogleAccountService`,
+`GoogleIdentityProvider`, and `GoogleReturnPage` and `GooglePage` in the frontend.
 
 ## Registration
 
@@ -24,6 +26,10 @@ a public address. The name is user input, so it is encoded. Email clients remove
 possible; one click selects the whole code in clients that allow it. The verification dialog has a "Paste code"
 button instead, which browsers allow only over HTTPS and on `localhost`.
 `Smtp:From` accepts a display name: `Voyra <no-reply@example.com>`.
+
+A username of an existing account is refused with "This username is already in use.". Usernames are visible to others
+anyway, and the user could not continue without knowing. An email address in use is never reported: see
+[Not revealing accounts](#not-revealing-accounts).
 
 While a code is valid, another registration with the same username or email is ignored. Once it
 expires, registering again replaces it.
@@ -55,8 +61,11 @@ The API puts a JWT in the `authToken` cookie, which is `HttpOnly`, `Secure` and
 1. `POST /api/Auth/forgot-password` emails a code. The answer is the same for unknown addresses.
 2. `POST /api/Auth/reset-password` takes the email, the code and a new password.
 
+The same steps add a password to an account that was created with Google. The answer does not show that it had none.
+
 A successful reset signs the user out everywhere, sends an email about the change, and is recorded in the
-audit log as `PasswordReset`. It does not sign the user in, and does not turn off
+audit log as `PasswordReset`. It does not disconnect [Google](#sign-in-with-google), so someone who suspects misuse
+should also check the connected account in My account. It does not sign the user in, and does not turn off
 [two-factor authentication](#two-factor-authentication). Nothing in the reset shows whether the account uses it.
 
 | Limit | Value |
@@ -76,6 +85,86 @@ audit log as `PasswordReset`. It does not sign the user in, and does not turn of
   exists. The queue is in memory: if the application stops, the user must request a new code.
 - Emails are sent to the stored address, never to the one from the request.
 
+## Sign-in with Google
+
+"Continue with Google" is in the login and registration forms. It appears only when Google is configured: see the
+[README](../README.md#optional-sign-in-with-google).
+
+### The flow
+
+1. `POST /api/Auth/google/start` creates `state`, `nonce` and a PKCE verifier, and returns the Google page to open.
+2. Google returns the browser to `GET /api/Auth/google/callback` with a code. The API exchanges it for an ID token and
+   checks the signature, `iss`, `aud`, `exp`, `nonce` and `email_verified`.
+3. The API sets cookies and redirects to `/auth/google` in the frontend. That page asks `GET /api/Auth/google/result`
+   what to do next.
+
+- Browsers do not send a `Strict` cookie with a return from another site. The callback therefore never needs the session.
+  It redirects to a page of the application, whose own requests contain the cookies again.
+- The redirect to the frontend contains no parameters, so messages and personal details stay out of the address and history.
+- The address for Google comes from `Google:RedirectUri`, never from the `Host` header, which a client can choose.
+- After signing in, only a path inside the application is opened. Anything else becomes `/`.
+- Only `openid`, `email` and `profile` are requested. No Google token is stored, because the API uses the ID token once.
+- nginx does not log the callback, because its address contains the code. A proxy in production must do the same.
+
+### What happens after the return
+
+An account is found by `sub`, the permanent Google ID, which is unique in the database. An email can change owners.
+
+| Google account | Result |
+| --- | --- |
+| Connected to an account | Signed in, or asked for the second step when MFA is on |
+| Unknown, and its email is not in use | Chooses a username, then gets a `User` account with a verified email |
+| Unknown, and its email belongs to an account with a password | Enters that password once, and the second step when MFA is on. Then Google is connected |
+| Unknown, and its email belongs to an account with another Google account | Refused |
+| Email not verified by Google | Refused |
+
+- The email in Voyra stays the same when the one at Google changes.
+- The password for connecting can be wrong 5 times in 15 minutes for one account. It is counted in the database before
+  the password is checked. A password reset clears the count.
+- Nothing is stored until the new user chooses a username. An unfinished registration expires after 10 minutes.
+- Here a username that waits for email verification is also reported as in use. Otherwise the form would fail without a
+  reason. The suggested username ignores such registrations, so it does not reveal them.
+- Connecting signs out all other sessions and sends an email.
+
+### Cookies
+
+| Cookie | Contains | `SameSite` | Lifetime |
+| --- | --- | --- | --- |
+| `googleFlow` | `state`, `nonce`, the PKCE verifier and the purpose | `Lax`, to arrive with the return from Google | 10 minutes |
+| `googleStep` | The next step and the checked identity | `Strict` | 10 minutes |
+| `googleProof` | A confirmation of one action | `Strict` | 5 minutes |
+
+All are `HttpOnly`, `Secure` and encrypted, each with its own key derived from `Jwt:Key`. One cookie is therefore not
+accepted in place of another. For a signed-in user they contain the user ID and `SessionVersion`, so they are useless to
+another user or after a password reset. `googleFlow` and `googleProof` work once, and `googleStep` can finish one
+registration or connection. `UsedGoogleTicket` remembers the used ones until they expire.
+
+### Accounts without a password
+
+`User.PasswordHash` is empty for accounts created with Google. The database refuses an account that has neither a
+password nor Google.
+
+- A password login fails with the usual message, after checking the dummy hash.
+- Where other accounts confirm an action with the password, these accounts sign in with Google again. The confirmation is
+  valid for 5 minutes, for one action, once, and only with the connected Google account.
+- The account decides which one is needed, not the request. An account with a password can never use Google instead of it.
+
+`IIdentityConfirmationService` decides this for every sensitive action. A new action needs a value in `IdentityAction` and
+a rule in that service.
+
+**What a Google confirmation proves:** that someone who can use the Google account in this browser approved it just now.
+It does not prove that the Google password was entered again. Google documents no way to ask for that: `prompt` can only
+show the list of accounts, and `auth_time` is available only to applications for which it is turned on.
+
+### Connecting and disconnecting
+
+This is on `/account/google`. Both need the password and a second factor: a code from the app or a recovery code when MFA
+is on, otherwise an emailed code. Both sign out the other sessions and send an email.
+
+- Connecting starts at Google, and is finished only by a request with the session of the user who started it.
+- Google cannot be disconnected from an account without a password. The user first adds one with "Forgot password?".
+  The database rule above also covers simultaneous requests.
+
 ## Two-factor authentication
 
 MFA uses codes from an authenticator app (TOTP). `User.MfaEnabledAt` shows whether it is on, and since when.
@@ -88,6 +177,9 @@ MFA uses codes from an authenticator app (TOTP). `User.MfaEnabledAt` shows wheth
 3. `POST /api/Account/mfa/confirm` takes the first code from the app. Only now is MFA on. The response contains the
    recovery codes, the other sessions are signed out, and this one gets a new token.
 
+Without a password, step 2 needs a new [Google confirmation](#accounts-without-a-password) instead, together with the
+emailed code.
+
 An unfinished setup expires after 10 minutes or 10 wrong codes, and does not change the login.
 
 ### Logging in
@@ -95,7 +187,9 @@ An unfinished setup expires after 10 minutes or 10 wrong codes, and does not cha
 1. `POST /api/Auth/login` checks the password. With MFA on, it returns `mfaRequired: true` and no session.
 2. `POST /api/Auth/login/mfa` takes a code from the app or a recovery code, and creates the session.
 
-Between the steps, the `mfaToken` cookie proves that the password was correct. It is valid for 5 minutes and is sent
+Google replaces only the password in step 1. The second step is the same.
+
+Between the steps, the `mfaToken` cookie proves that the password or the Google sign-in was correct. It is valid for 5 minutes and is sent
 only to `/api/Auth`. It has its own signing key and audience, so no endpoint accepts it as a session, and a session is
 not accepted in its place. It contains `SessionVersion`, so a password reset cancels it.
 
@@ -118,12 +212,14 @@ The audit log records `Login` only after the second step, and `MfaFailed` for ea
 ### Changes
 
 Replacing the app, creating new recovery codes and turning MFA off need the password and a code from the app or a
-recovery code. Every change sends an email and is recorded in the audit log.
+recovery code. Accounts without a password use a new [Google confirmation](#accounts-without-a-password) instead of the
+password. Every change sends an email and is recorded in the audit log.
 
 - The old app works until the new one is confirmed. The recovery codes stay the same, and the other sessions are signed out.
 - New recovery codes replace all the old ones.
-- `MfaPolicy` is the only place that says which roles must use MFA. A role that is not listed there as exempt requires
+- `MfaPolicy` is the only place that says which account roles must use MFA. A role that is not listed there as exempt requires
   it. Those users cannot turn MFA off, but can replace the app. Nobody is forced to turn it on yet: see issue 30.
+- A role in an organisation can require MFA too: see [Managers and MFA](organisations.md#managers-and-mfa).
 - `GET /api/Admin/accounts-without-mfa` lists the accounts that should have MFA by the same rule. Only administrators
   can open it.
 
@@ -197,11 +293,14 @@ Sign in again afterwards. Manual SQL is not recorded in the audit log.
 
 ## Not revealing accounts
 
-- Registration and resend return the same message whether or not the account exists.
-- Registration hashes the password before it looks for an account, and does not wait for the email. Response times
+- Registration and resend return the same message whether or not an account with that email exists.
+- A registration with an email in use is stored like any other and reserves the username, but no code is sent and none is
+  accepted. If the username stayed free, trying it again would show that the email has an account.
+- Registration hashes the password for every request, and does not wait for the email. Response times
   are therefore similar, and a mail server error looks the same for everyone.
 - Login verifies a dummy BCrypt hash for unknown users, so response times are similar.
-- Login returns the same message for an unknown user and for a wrong password.
+- Login returns the same message for an unknown user, for a wrong password and for an account without a password.
+- After the return from Google, the message can show that an account exists. Only the owner of that email sees it.
 
 Keep these properties when changing messages or the order of checks.
 
@@ -212,8 +311,9 @@ Limits use a fixed one-minute window per IP address: `auth` allows 10 requests a
 
 These limits are checked before authentication, so refused requests never reach the database. The user is not known
 at that point, so a limit per account cannot be another policy there. A policy on an action would also replace the
-one on its controller. Logo uploads are therefore limited per account by `LogoUploadLimitFilter`, in addition to
-`api`: see [Organisations](organisations.md#logos).
+one on its controller. Logo uploads and role changes are therefore limited per account by `LogoUploadLimitFilter` and
+`RoleChangeLimitFilter`, in addition to `api`: see [logos](organisations.md#logos) and
+[roles](organisations.md#roles-and-rights). Both use `AccountLimitFilter`.
 
 Behind a reverse proxy, every user appears to have the proxy's address until
 `ForwardedHeaders:KnownProxies` or `ForwardedHeaders:KnownNetworks` is set. The API then accepts

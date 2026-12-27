@@ -3,6 +3,7 @@ using ExcursionSaaS.Application.Interfaces.Repositories;
 using ExcursionSaaS.Domain.Entities;
 using ExcursionSaaS.Domain.Enums.Users;
 using Microsoft.EntityFrameworkCore;
+using MySqlConnector;
 
 namespace ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories
 {
@@ -38,6 +39,28 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories
 
         public async Task SaveChangesAsync() => await _appDbContext.SaveChangesAsync();
 
+        public async Task<SaveResult> TrySaveChangesAsync()
+        {
+            try
+            {
+                await _appDbContext.SaveChangesAsync();
+                return SaveResult.Saved;
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return SaveResult.Changed;
+            }
+            catch (DbUpdateException exception) when (exception.InnerException is MySqlException { ErrorCode: MySqlErrorCode.DuplicateKeyEntry } duplicate)
+            {
+                // The message contains the refused value too, but always ends with the name of the index.
+                bool IsIndex(string property) => duplicate.Message.EndsWith($"IX_User_{property}'", StringComparison.Ordinal);
+                return IsIndex(nameof(User.Username)) ? SaveResult.UsernameTaken
+                    : IsIndex(nameof(User.Email)) ? SaveResult.EmailTaken
+                    : IsIndex(nameof(User.GoogleSubject)) ? SaveResult.GoogleAccountTaken
+                    : SaveResult.Changed;
+            }
+        }
+
         public async Task SaveAndRevokeSessionsAsync(User user)
         {
             while (true)
@@ -60,6 +83,8 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories
         }
 
         public async Task<User?> FindByIdAsync(int id) => await _appDbContext.Users.FirstOrDefaultAsync(u => u.Id == id);
+
+        public async Task<User?> FindByGoogleSubjectAsync(string subject) => await _appDbContext.Users.FirstOrDefaultAsync(u => u.GoogleSubject == subject);
 
         public Task<int?> GetSessionVersionAsync(int id) => _appDbContext.Users
             .Where(u => u.Id == id)

@@ -24,15 +24,19 @@ public class MfaService : IMfaService
         "The password or code is wrong, or the code was already used. Enter the newest code from your app, or a recovery code.";
     public const string WrongAppCodeMessage = "The code is wrong or has expired. Check the app and the time on your phone.";
     public const string SetupExpiredMessage = "The setup has expired. Please start again.";
+    public const string WrongGoogleSetupMessage =
+        "The code from the email is wrong or has expired, or the Google confirmation is no longer valid. Confirm with Google again if the code is right.";
+    public const string WrongGoogleConfirmationMessage =
+        "The code is wrong or was already used, or the Google confirmation is no longer valid. Confirm with Google again if the code is right.";
     private const string ChangedMessage = "The two-factor settings have just changed. Reload the page and try again.";
 
     private readonly IUserRepository _userRepository;
     private readonly IUserMfaRepository _mfaRepository;
+    private readonly IOrganisationRepository _organisationRepository;
     private readonly IUserCodeService _codeService;
-    private readonly ISecondFactorVerifier _secondFactorVerifier;
+    private readonly IIdentityConfirmationService _confirmationService;
     private readonly ISecretProtector _secretProtector;
     private readonly ITotpService _totpService;
-    private readonly IPasswordHasher _passwordHasher;
     private readonly IJwtTokenGenerator _jwtTokenGenerator;
     private readonly IEmailQueue _emailQueue;
     private readonly IAuditLogRepository _auditLogRepository;
@@ -41,11 +45,11 @@ public class MfaService : IMfaService
     public MfaService(
         IUserRepository userRepository,
         IUserMfaRepository mfaRepository,
+        IOrganisationRepository organisationRepository,
         IUserCodeService codeService,
-        ISecondFactorVerifier secondFactorVerifier,
+        IIdentityConfirmationService confirmationService,
         ISecretProtector secretProtector,
         ITotpService totpService,
-        IPasswordHasher passwordHasher,
         IJwtTokenGenerator jwtTokenGenerator,
         IEmailQueue emailQueue,
         IAuditLogRepository auditLogRepository,
@@ -53,11 +57,11 @@ public class MfaService : IMfaService
     {
         _userRepository = userRepository;
         _mfaRepository = mfaRepository;
+        _organisationRepository = organisationRepository;
         _codeService = codeService;
-        _secondFactorVerifier = secondFactorVerifier;
+        _confirmationService = confirmationService;
         _secretProtector = secretProtector;
         _totpService = totpService;
-        _passwordHasher = passwordHasher;
         _jwtTokenGenerator = jwtTokenGenerator;
         _emailQueue = emailQueue;
         _auditLogRepository = auditLogRepository;
@@ -73,7 +77,8 @@ public class MfaService : IMfaService
         {
             // The database does not store the kind, and without it browsers would read the value as local time.
             EnabledAt = user.MfaEnabledAt is { } enabledAt ? DateTime.SpecifyKind(enabledAt, DateTimeKind.Utc) : null,
-            IsRequired = MfaPolicy.IsRequired(user.Role),
+            IsRequired = await IsRequiredAsync(user),
+            HasPassword = user.PasswordHash != null,
             RecoveryCodesLeft = user.MfaEnabledAt == null ? 0 : await _mfaRepository.CountRecoveryCodesAsync(userId)
         };
     }
@@ -86,7 +91,7 @@ public class MfaService : IMfaService
         EnsureDisabled(user);
 
         var code = await _codeService.IssueAsync(user, UserCodePurpose.MfaSetup)
-            ?? throw new TooManyAttemptsException("A code was sent recently. Wait a minute before asking for another. You can get up to 5 codes per hour.");
+            ?? throw new TooManyAttemptsException(UserCodeService.LimitMessage);
 
         _emailQueue.Enqueue(new QueuedEmail(user.Email, MfaSetupCodeEmail.Subject,
             MfaSetupCodeEmail.BuildHtml(user.Name, code, UserCodeService.CodeValidityMinutes)));
@@ -94,21 +99,20 @@ public class MfaService : IMfaService
         return new MessageResponseDTO { Message = "We have sent a code to your email address." };
     }
 
-    public async Task<MfaSetupDTO> StartSetupAsync(int userId, MfaConfirmationDTO dto)
+    public async Task<MfaSetupDTO> StartSetupAsync(int userId, IdentityConfirmation confirmation)
     {
         var user = await FindUserAsync(userId);
         EnsureDisabled(user);
 
-        var isPasswordCorrect = _passwordHasher.Verify(dto.Password, user.PasswordHash);
-        if (!await _codeService.TryUseAsync(user, UserCodePurpose.MfaSetup, dto.Code, isPasswordCorrect))
-            throw new InvalidOperationException(WrongEmailCodeMessage);
+        if (!await _confirmationService.ConfirmAsync(user, IdentityAction.MfaSetup, confirmation))
+            throw new InvalidOperationException(user.PasswordHash != null ? WrongEmailCodeMessage : WrongGoogleSetupMessage);
 
         return await CreatePendingAppAsync(user);
     }
 
-    public async Task<MfaSetupDTO> StartReplacementAsync(int userId, MfaConfirmationDTO dto)
+    public async Task<MfaSetupDTO> StartReplacementAsync(int userId, IdentityConfirmation confirmation)
     {
-        var user = await ConfirmIdentityAsync(userId, dto, "ReplaceApp");
+        var user = await ConfirmIdentityAsync(userId, confirmation, IdentityAction.MfaReplaceApp);
         return await CreatePendingAppAsync(user);
     }
 
@@ -175,9 +179,9 @@ public class MfaService : IMfaService
     #endregion
 
     #region Recovery Codes and Turning Off
-    public async Task<RecoveryCodesDTO> CreateRecoveryCodesAsync(int userId, MfaConfirmationDTO dto)
+    public async Task<RecoveryCodesDTO> CreateRecoveryCodesAsync(int userId, IdentityConfirmation confirmation)
     {
-        var user = await ConfirmIdentityAsync(userId, dto, "NewRecoveryCodes");
+        var user = await ConfirmIdentityAsync(userId, confirmation, IdentityAction.MfaNewRecoveryCodes);
         var mfa = await FindMfaAsync(userId);
 
         mfa.Version++;
@@ -188,21 +192,38 @@ public class MfaService : IMfaService
         return new RecoveryCodesDTO { RecoveryCodes = codes };
     }
 
-    public async Task<MessageResponseDTO> DisableAsync(int userId, MfaConfirmationDTO dto)
+    public async Task<MessageResponseDTO> DisableAsync(int userId, IdentityConfirmation confirmation)
     {
-        if (MfaPolicy.IsRequired((await FindUserAsync(userId)).Role))
-            throw new UnauthorizedAccessException("Your role requires two-factor authentication, so it cannot be turned off.");
+        await EnsureNotRequiredAsync(await FindUserAsync(userId));
 
-        var user = await ConfirmIdentityAsync(userId, dto, "Disable");
-        var mfa = await FindMfaAsync(userId);
+        // Before the transaction, so that rolling it back cannot erase a counted attempt or give a used code back.
+        var user = await ConfirmIdentityAsync(userId, confirmation, IdentityAction.MfaDisable);
 
-        user.MfaEnabledAt = null;
-        _mfaRepository.Remove(mfa);
-        _mfaRepository.RemoveRecoveryCodes(await _mfaRepository.GetRecoveryCodesAsync(userId));
-        await SaveAsync(user, AuditAction.MfaDisabled);
+        // Assigning a role locks the same row, so a role that arrived in the meantime is seen here.
+        await _organisationRepository.ExecuteWithUserLockAsync(userId, async () =>
+        {
+            await EnsureNotRequiredAsync(user);
+            var mfa = await FindMfaAsync(userId);
+
+            user.MfaEnabledAt = null;
+            _mfaRepository.Remove(mfa);
+            _mfaRepository.RemoveRecoveryCodes(await _mfaRepository.GetRecoveryCodesAsync(userId));
+            await SaveAsync(user, AuditAction.MfaDisabled);
+        });
         Notify(user, MfaChange.Disabled);
 
         return new MessageResponseDTO { Message = "Two-factor authentication is off." };
+    }
+
+    /// <summary>The account role or a role in any organisation can require MFA.</summary>
+    private async Task<bool> IsRequiredAsync(User user) =>
+        MfaPolicy.IsRequired(user.Role)
+        || await _organisationRepository.HasAnyRoleAsync(user.Id, OrganisationRolePolicy.RolesRequiringMfa);
+
+    private async Task EnsureNotRequiredAsync(User user)
+    {
+        if (await IsRequiredAsync(user))
+            throw new UnauthorizedAccessException("Your role requires two-factor authentication, so it cannot be turned off.");
     }
 
     /// <summary>The caller must also change the version of UserMfa, so simultaneous requests cannot leave two sets.</summary>
@@ -229,14 +250,14 @@ public class MfaService : IMfaService
             throw new InvalidOperationException("Two-factor authentication is already on.");
     }
 
-    private async Task<User> ConfirmIdentityAsync(int userId, MfaConfirmationDTO dto, string operation)
+    private async Task<User> ConfirmIdentityAsync(int userId, IdentityConfirmation confirmation, IdentityAction action)
     {
         var user = await FindUserAsync(userId);
         if (user.MfaEnabledAt == null)
             throw new InvalidOperationException("Two-factor authentication is off.");
 
-        if (await _secondFactorVerifier.VerifyAsync(user, dto.Code, operation, dto.Password) == null)
-            throw new InvalidOperationException(WrongConfirmationMessage);
+        if (!await _confirmationService.ConfirmAsync(user, action, confirmation))
+            throw new InvalidOperationException(user.PasswordHash != null ? WrongConfirmationMessage : WrongGoogleConfirmationMessage);
         return user;
     }
 

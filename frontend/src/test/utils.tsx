@@ -3,6 +3,7 @@ import { render } from '@testing-library/react';
 import { AxiosError, AxiosHeaders } from 'axios';
 import type { AxiosResponse } from 'axios';
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom';
+import type { To } from 'react-router-dom';
 
 export function signInAs(role: string) {
   localStorage.setItem('username', 'ana');
@@ -16,7 +17,7 @@ export function apiError(status: number, data: unknown) {
 }
 
 /** Renders a page inside a router and the layout context that pages expect. */
-export function renderPage(page: ReactElement, path = '/', url = path, context: object = { theme: 'light' }) {
+export function renderPage(page: ReactElement, path = '/', url: To | { pathname: string; state: unknown } = path, context: object = { theme: 'light' }) {
   return render(
     <MemoryRouter initialEntries={[url]}>
       <Routes>

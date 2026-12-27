@@ -1,6 +1,7 @@
 using ExcursionSaaS.Application.DTOs.AuthDTOs;
 using ExcursionSaaS.Application.DTOs.EmailVerificationDTOs;
 using ExcursionSaaS.Application.Interfaces;
+using ExcursionSaaS.Application.Interfaces.Authentication;
 using ExcursionSaaS.Application.Interfaces.Communication;
 using ExcursionSaaS.Application.Interfaces.Repositories;
 using ExcursionSaaS.Application.Interfaces.Security;
@@ -24,6 +25,7 @@ public class AuthServiceTests
     private readonly IAuditLogRepository _audit = Substitute.For<IAuditLogRepository>();
     private readonly IMfaTokenService _mfaTokens = Substitute.For<IMfaTokenService>();
     private readonly ISecondFactorVerifier _secondFactor = Substitute.For<ISecondFactorVerifier>();
+    private readonly IGoogleLinker _linker = Substitute.For<IGoogleLinker>();
     private readonly AuthService _service;
 
     public AuthServiceTests()
@@ -35,7 +37,7 @@ public class AuthServiceTests
             .Returns(call => call.ArgAt<string>(1) == $"hash:{call.ArgAt<string>(0)}");
         _tokens.GenerateToken(Arg.Any<User>()).Returns(call => $"token:{call.Arg<User>().Role}");
         _service = new AuthService(_users, _tokens, _hasher, _emails, _audit, Substitute.For<ICurrentUserService>(),
-            _mfaTokens, _secondFactor);
+            _mfaTokens, _secondFactor, _linker);
     }
 
     private User AddUser(Roles role = Roles.User, bool verified = true)
@@ -83,7 +85,7 @@ public class AuthServiceTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => _service.LoginWithMfaAsync("mfa", "wrong"));
         _tokens.DidNotReceiveWithAnyArgs().GenerateToken(default!);
 
-        _secondFactor.VerifyAsync(user, "123456", "Login").Returns(SecondFactor.AuthenticatorApp);
+        _secondFactor.VerifyAsync(user, "123456", "Login", new FirstFactor.CheckedByLogin()).Returns(SecondFactor.AuthenticatorApp);
         Assert.Equal("token:User", (await _service.LoginWithMfaAsync("mfa", "123456")).Token);
         await _audit.Received(1).AddAsync(Arg.Is<AuditLog>(a => a.Action == AuditAction.Login && a.UserId == 7));
     }
@@ -99,7 +101,7 @@ public class AuthServiceTests
         user.SessionVersion = 1;
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => _service.LoginWithMfaAsync("mfa", "123456"));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => _service.LoginWithMfaAsync(null, "123456"));
-        await _secondFactor.DidNotReceiveWithAnyArgs().VerifyAsync(default!, default!, default!);
+        await _secondFactor.DidNotReceiveWithAnyArgs().VerifyAsync(default!, default!, default!, default!);
     }
 
     [Fact]
@@ -126,6 +128,24 @@ public class AuthServiceTests
 
         Assert.Equal("Wrong username or password", error.Message);
         _hasher.Received(1).Verify(password, Arg.Any<string>());
+        await _audit.Received(1).AddAsync(Arg.Is<AuditLog>(a => a.Action == AuditAction.LoginFailed));
+    }
+
+    /// <summary>The text of the dummy hash is in the public repository, so it must never work as a password.</summary>
+    [Theory]
+    [InlineData("dummy-password-for-timing")]
+    [InlineData("password1")]
+    public async Task An_account_without_a_password_is_refused_like_a_wrong_password(string password)
+    {
+        AddUser().PasswordHash = null;
+        _hasher.Verify("dummy-password-for-timing", Arg.Any<string>()).Returns(true);
+
+        var error = await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => _service.LoginAsync(new LogInDTO { Username = "ana", Password = password }));
+
+        Assert.Equal("Wrong username or password", error.Message);
+        _hasher.Received(1).Verify(password, Arg.Is<string>(hash => hash.StartsWith("$2")));
+        _tokens.DidNotReceiveWithAnyArgs().GenerateToken(default!);
         await _audit.Received(1).AddAsync(Arg.Is<AuditLog>(a => a.Action == AuditAction.LoginFailed));
     }
 
@@ -165,17 +185,46 @@ public class AuthServiceTests
     }
 
     [Fact]
-    public async Task Register_gives_the_same_answer_for_an_existing_account()
+    public async Task Register_says_that_a_username_is_already_in_use()
+    {
+        AddUser();
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => _service.RegisterAsync(Registration()));
+
+        Assert.Equal("This username is already in use.", error.Message);
+        ShouldNotSendEmail();
+    }
+
+    [Fact]
+    public async Task Register_gives_the_same_answer_for_an_existing_email()
     {
         var fresh = await _service.RegisterAsync(Registration());
         _emails.ClearReceivedCalls();
         _hasher.ClearReceivedCalls();
-        AddUser();
+        _users.FindByEmailAsync(Email).Returns(new User { Id = 8, Username = "someone", Email = Email });
 
         var existing = await _service.RegisterAsync(Registration());
 
         Assert.Equal(fresh.Message, existing.Message);
         _hasher.Received(1).Hash("password1"); // The slow part runs here too, so the response time is similar.
+        await _users.ReceivedWithAnyArgs(2).AddPendingAsync(default!); // The username is reserved in both cases.
+        ShouldNotSendEmail();
+    }
+
+    [Fact]
+    public async Task A_registration_that_only_reserves_a_username_sends_no_code_and_accepts_none()
+    {
+        AddPending();
+        _users.FindByEmailAsync(Email).Returns(new User { Id = 8, Username = "someone", Email = Email });
+
+        var resent = await _service.ResendVerificationCodeAsync(new ResendVerificationCodeDTO { Email = Email });
+        var code = (await _users.FindPendingByEmailAsync(Email))!.VerificationCode;
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => _service.VerifyEmailAsync(new VerifyEmailDto { Email = Email, Code = code }));
+
+        Assert.Equal("A new code has been sent.", resent.Message);
+        Assert.Equal("Invalid email or verification code", error.Message);
+        await _users.DidNotReceiveWithAnyArgs().Add(default!);
         ShouldNotSendEmail();
     }
 

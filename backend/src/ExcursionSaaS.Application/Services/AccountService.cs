@@ -44,7 +44,10 @@ namespace ExcursionSaaS.Application.Services
             Username = user.Username,
             Email = user.Email,
             Role = user.Role.ToString(),
-            CreatedAt = user.CreatedAt
+            CreatedAt = user.CreatedAt,
+            HasPassword = user.PasswordHash != null,
+            // The database does not store the kind, and without it browsers would read the value as local time.
+            GoogleConnectedAt = user.GoogleConnectedAt is { } connectedAt ? DateTime.SpecifyKind(connectedAt, DateTimeKind.Utc) : null
         };
         #endregion
     }

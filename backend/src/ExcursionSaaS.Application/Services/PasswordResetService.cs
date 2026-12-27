@@ -20,6 +20,7 @@ public class PasswordResetService : IPasswordResetService
 
     private readonly IUserRepository _userRepository;
     private readonly IUserCodeService _codeService;
+    private readonly IPasswordAttemptRepository _attemptRepository;
     private readonly IPasswordHasher _passwordHasher;
     private readonly IEmailQueue _emailQueue;
     private readonly IAuditLogRepository _auditLogRepository;
@@ -28,6 +29,7 @@ public class PasswordResetService : IPasswordResetService
     public PasswordResetService(
         IUserRepository userRepository,
         IUserCodeService codeService,
+        IPasswordAttemptRepository attemptRepository,
         IPasswordHasher passwordHasher,
         IEmailQueue emailQueue,
         IAuditLogRepository auditLogRepository,
@@ -35,6 +37,7 @@ public class PasswordResetService : IPasswordResetService
     {
         _userRepository = userRepository;
         _codeService = codeService;
+        _attemptRepository = attemptRepository;
         _passwordHasher = passwordHasher;
         _emailQueue = emailQueue;
         _auditLogRepository = auditLogRepository;
@@ -80,6 +83,7 @@ public class PasswordResetService : IPasswordResetService
             Timestamp = DateTime.UtcNow
         });
         await _userRepository.SaveAndRevokeSessionsAsync(user);
+        await _attemptRepository.ClearAsync(user.Id);
 
         _emailQueue.Enqueue(new QueuedEmail(user.Email, PasswordChangedEmail.Subject, PasswordChangedEmail.BuildHtml(user.Name)));
 

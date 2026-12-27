@@ -4,12 +4,23 @@ using ExcursionSaaS.Domain.Enums.Users;
 
 namespace ExcursionSaaS.Application.Interfaces.Repositories;
 
+public enum SaveResult
+{
+    Saved,
+    UsernameTaken,
+    EmailTaken,
+    GoogleAccountTaken,
+    /// <summary>Another request changed the same account, or used the same Google ticket, first.</summary>
+    Changed
+}
+
 public interface IUserRepository
 {
     #region Query Methods
     Task<User?> FindByUsernameAsync(string username);
     Task<User?> FindByEmailAsync(string email);
     Task<User?> FindByIdAsync(int id);
+    Task<User?> FindByGoogleSubjectAsync(string subject);
     Task<int?> GetSessionVersionAsync(int id);
     Task<PendingUserRegistration?> FindPendingByUsernameAsync(string username);
     Task<PendingUserRegistration?> FindPendingByEmailAsync(string email);
@@ -21,6 +32,9 @@ public interface IUserRepository
     Task AddPendingAsync(PendingUserRegistration registration);
     Task RemovePendingAsync(PendingUserRegistration registration);
     Task SaveChangesAsync();
+
+    /// <summary>Saves everything in one transaction, and reports which other request was faster instead of throwing.</summary>
+    Task<SaveResult> TrySaveChangesAsync();
 
     /// <summary>
     /// Saves a user whose SessionVersion was increased. If another request has increased it too, uses an even higher

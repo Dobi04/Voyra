@@ -1,10 +1,15 @@
 ﻿using ExcursionSaaS.Application.DTOs.OrganisationDTOs;
+using ExcursionSaaS.Application.Emails;
+using ExcursionSaaS.Application.Interfaces;
+using ExcursionSaaS.Application.Interfaces.Communication;
 using ExcursionSaaS.Application.Interfaces.Repositories;
 using ExcursionSaaS.Application.Interfaces.Organisations;
 using ExcursionSaaS.Domain.Enums.Users;
 using ExcursionSaaS.Domain.Entities;
 using ExcursionSaaS.Domain.Enums.Organisations;
 using ExcursionSaaS.Application.DTOs.Common;
+using ExcursionSaaS.Domain.Enums.AuditLogs;
+using System.Text.Json;
 
 namespace ExcursionSaaS.Application.Services
 {
@@ -13,16 +18,33 @@ namespace ExcursionSaaS.Application.Services
         #region Constants and Constructors
         private readonly IOrganisationRepository _organisationRepository;
         private readonly INotificationRepository _notificationRepository;
+        private readonly IUserRepository _userRepository;
+        private readonly IUserMfaRepository _mfaRepository;
+        private readonly IAuditLogRepository _auditLogRepository;
+        private readonly ICurrentUserService _currentUserService;
+        private readonly IEmailQueue _emailQueue;
 
         /// <summary>How many organisations an account may own when it creates one. Admins have no limit.</summary>
         public const int MaxOwnedOrganisations = 2;
 
         private const string LogoUrlPrefix = "/api/uploads/logos/";
 
-        public OrganisationService(IOrganisationRepository organisationRepository, INotificationRepository notificationRepository)
+        public OrganisationService(
+            IOrganisationRepository organisationRepository,
+            INotificationRepository notificationRepository,
+            IUserRepository userRepository,
+            IUserMfaRepository mfaRepository,
+            IAuditLogRepository auditLogRepository,
+            ICurrentUserService currentUserService,
+            IEmailQueue emailQueue)
         {
             _organisationRepository = organisationRepository;
             _notificationRepository = notificationRepository;
+            _userRepository = userRepository;
+            _mfaRepository = mfaRepository;
+            _auditLogRepository = auditLogRepository;
+            _currentUserService = currentUserService;
+            _emailQueue = emailQueue;
         }
         #endregion
 
@@ -71,14 +93,41 @@ namespace ExcursionSaaS.Application.Services
             var organisation = await _organisationRepository.GetOrganisationByIdAsync(organisationId)
                 ?? throw new KeyNotFoundException("Organisation not found");
 
-            var isMember = organisation.OwnerId == requesterId || organisation.Members.Any(m => m.MemberId == requesterId);
+            var myRole = GetRoleOf(organisation, requesterId);
+            EnsureCanView(organisation.Visibility, organisation.Status, isOwner: organisation.OwnerId == requesterId, isMember: myRole != null);
 
-            if (organisation.Visibility != OrganisationVisibility.Public && !isMember)
-                throw new KeyNotFoundException("Organisation not found");
-            if (organisation.Status != OrganisationStatus.Active && organisation.OwnerId != requesterId)
-                throw new InvalidOperationException("This organisation is not active.");
+            var isWaitingForMfa = myRole is { } role && OrganisationRolePolicy.For(role).RequiresMfa && !await HasMfaAsync(requesterId);
+            return ToDetailsDTO(organisation, myRole, isWaitingForMfa);
+        }
 
-            return ToDetailsDTO(organisation, requesterId);
+        public async Task<PagedResponseDTO<OrganisationMemberDTO>> GetMembersAsync(int organisationId, int requesterId, int page, int pageSize)
+        {
+            var access = await _organisationRepository.GetAccessAsync(organisationId, requesterId)
+                ?? throw new KeyNotFoundException("Organisation not found");
+
+            var isOwner = access.OwnerId == requesterId;
+            var isMember = isOwner || access.HasMembership;
+            EnsureCanView(access.Visibility, access.Status, isOwner, isMember);
+            // Administrators have no exception: they do not see who belongs to other people's organisations.
+            if (!isMember)
+                throw new UnauthorizedAccessException("Only members can see the members of this organisation.");
+
+            page = Math.Clamp(page, 1, PaginationConstants.MaxPage);
+            pageSize = pageSize <= 0 ? PaginationConstants.DefaultPageSize : Math.Min(pageSize, PaginationConstants.MaxPageSize);
+
+            var (items, totalCount) = await _organisationRepository.GetMembersAsync(organisationId, page, pageSize);
+            foreach (var member in items)
+                member.JoinedAt = AsUtc(member.JoinedAt);
+            await MarkWaitingForMfaAsync(items, requesterId, isOwner);
+
+            return new PagedResponseDTO<OrganisationMemberDTO>
+            {
+                Items = items,
+                TotalCount = totalCount,
+                Page = page,
+                PageSize = pageSize,
+                TotalPages = (int)Math.Ceiling(totalCount / (double)pageSize)
+            };
         }
 
         public async Task JoinOrganisationAsync(int organisationId, int requesterId)
@@ -111,11 +160,8 @@ namespace ExcursionSaaS.Application.Services
             await _organisationRepository.SaveChangesAsync();
         }
 
-        public async Task LeaveOrganisationAsync(int organisationId, int requesterId)
+        public Task LeaveOrganisationAsync(int organisationId, int requesterId) => ChangeAsync(organisationId, organisation =>
         {
-            var organisation = await _organisationRepository.GetOrganisationByIdAsync(organisationId)
-                ?? throw new KeyNotFoundException("Organisation not found");
-
             var membership = organisation.Members.FirstOrDefault(m => m.MemberId == requesterId);
             if (membership == null)
                 throw new KeyNotFoundException("You are not a member of this organisation.");
@@ -123,10 +169,9 @@ namespace ExcursionSaaS.Application.Services
             if (organisation.OwnerId == requesterId)
                 throw new InvalidOperationException("The owner cannot leave the organisation. Consider transferring ownership or deleting the organisation.");
 
-
             _organisationRepository.RemoveMember(membership);
-            await _organisationRepository.SaveChangesAsync();
-        }
+            return Task.CompletedTask;
+        });
 
         public async Task<PagedResponseDTO<OrganisationSummaryDTO>> GetOrganisationsAsync(OrganisationFilterDTO filter)
         {
@@ -199,17 +244,21 @@ namespace ExcursionSaaS.Application.Services
             return await GetOrganisationByIdAsync(organisation.Id, requesterId);
         }
 
-        public async Task UpdateOrganisationAsync(int id, UpdateOrganisationDTO updateDto, int requesterId, Roles requesterRole)
+        public Task UpdateOrganisationAsync(int id, UpdateOrganisationDTO updateDto, int requesterId, Roles requesterRole) => ChangeAsync(id, async organisation =>
         {
-            var organisation = await _organisationRepository.GetOrganisationByIdAsync(id)
-                ?? throw new KeyNotFoundException("Organisation not found");
-
-            EnsureCanManage(organisation, requesterId, requesterRole);
+            var rights = await EnsureCanAsync(OrganisationAction.EditDetails, organisation, requesterId, requesterRole);
             if (updateDto.OrganisationLogo != organisation.OrganisationLogo)
                 ValidateLogo(updateDto.OrganisationLogo);
 
             var visibility = ParseVisibility(updateDto.Visibility);
             var subscriptionType = ParseSubscriptionType(updateDto.SubscriptionType);
+
+            // PUT replaces every field, so the request always contains these values, also from people who may not change them.
+            var changesTerms = (visibility, subscriptionType, updateDto.MonthlyPrice, updateDto.YearlyPrice)
+                != (organisation.Visibility, organisation.SubscriptionType, organisation.MonthlyPrice, organisation.YearlyPrice);
+            if (changesTerms && !rights.Can(OrganisationAction.EditTerms))
+                throw new UnauthorizedAccessException(
+                    "Your role does not allow changing the visibility, plan or prices. If you did not change them, reload the page and try again.");
             ValidatePricing(subscriptionType, updateDto.MonthlyPrice, updateDto.YearlyPrice);
 
             organisation.OrganisationName = updateDto.OrganisationName;
@@ -222,54 +271,42 @@ namespace ExcursionSaaS.Application.Services
             organisation.YearlyPrice = updateDto.YearlyPrice;
             organisation.Latitude = updateDto.Latitude;
             organisation.Longitude = updateDto.Longitude;
+        });
 
-            await _organisationRepository.SaveChangesAsync();
-        }
-
-        public async Task DeleteOrganisationAsync(int id, int requesterId, Roles requesterRole)
+        public Task DeleteOrganisationAsync(int id, int requesterId, Roles requesterRole) => ChangeAsync(id, async organisation =>
         {
-            var organisation = await _organisationRepository.GetOrganisationByIdAsync(id)
-                ?? throw new KeyNotFoundException("Organisation not found");
-
-            EnsureCanManage(organisation, requesterId, requesterRole);
-
+            await EnsureCanAsync(OrganisationAction.Delete, organisation, requesterId, requesterRole);
             _organisationRepository.Remove(organisation);
-            await _organisationRepository.SaveChangesAsync();
-        }
+        });
 
-        public async Task RemoveFromOrganisationAsync(int organisationId, int requesterId, Roles requesterRole, int memberToRemoveId)
+        public Task RemoveFromOrganisationAsync(int organisationId, int requesterId, Roles requesterRole, int memberToRemoveId) => ChangeAsync(organisationId, async organisation =>
         {
-            var organisation = await _organisationRepository.GetOrganisationByIdAsync(organisationId)
-                ?? throw new KeyNotFoundException("Organisation not found");
-
-            EnsureCanManage(organisation, requesterId, requesterRole);
+            var rights = await EnsureCanAsync(OrganisationAction.RemoveMembers, organisation, requesterId, requesterRole);
 
             if (memberToRemoveId == requesterId)
                 throw new InvalidOperationException("You cannot remove yourself from the organisation.");
             if (organisation.OwnerId == memberToRemoveId)
                 throw new InvalidOperationException("You cannot remove the owner from the organisation.");
-            
+
             var membership = organisation.Members.FirstOrDefault(m => m.MemberId == memberToRemoveId);
             if (membership == null)
-                throw new InvalidOperationException("The specified user is not a member of this organisation.");
+                throw new InvalidOperationException(NotAMemberMessage);
+            if (!rights.RemovableRoles.Contains(membership.Role))
+                throw new UnauthorizedAccessException($"Your role does not allow removing a member with the role {membership.Role}.");
 
             _organisationRepository.RemoveMember(membership);
-            await _organisationRepository.SaveChangesAsync();
-        }
+        });
 
-        public async Task TransferOwnershipAsync(int organisationId, int requesterId, Roles requesterRole, int newOwnerId)
+        public Task TransferOwnershipAsync(int organisationId, int requesterId, Roles requesterRole, int newOwnerId) => ChangeAsync(organisationId, async organisation =>
         {
-            var organisation = await _organisationRepository.GetOrganisationByIdAsync(organisationId)
-                ?? throw new KeyNotFoundException("Organisation not found");
-
-            EnsureCanManage(organisation, requesterId, requesterRole);
+            await EnsureCanAsync(OrganisationAction.TransferOwnership, organisation, requesterId, requesterRole);
 
             if (newOwnerId == organisation.OwnerId)
                 throw new InvalidOperationException("The new owner is already the owner of the organisation.");
 
             var newOwnerMembership = organisation.Members.FirstOrDefault(m => m.MemberId == newOwnerId);
             if (newOwnerMembership == null)
-                throw new InvalidOperationException("The specified user is not a member of this organisation.");
+                throw new InvalidOperationException(NotAMemberMessage);
 
             var previousOwnerMembership = organisation.Members.FirstOrDefault(m => m.MemberId == organisation.OwnerId);
             if (previousOwnerMembership != null)
@@ -279,44 +316,181 @@ namespace ExcursionSaaS.Application.Services
 
             organisation.OwnerId = newOwnerId;
             newOwnerMembership.Role = OrganisationMemberRole.Owner;
-            
-            await _organisationRepository.SaveChangesAsync();
+        });
+        #endregion
+
+        #region Member Roles
+        public async Task<List<AssignableRoleDTO>> GetAssignableRolesAsync(int organisationId, int requesterId, Roles requesterRole)
+        {
+            var organisation = await _organisationRepository.GetOrganisationByIdAsync(organisationId)
+                ?? throw new KeyNotFoundException("Organisation not found");
+            var rights = await EnsureCanAssignRolesAsync(organisation, requesterId, requesterRole);
+
+            return rights.AssignableRoles.Select(role => new AssignableRoleDTO
+            {
+                Role = role.ToString(),
+                Description = OrganisationRolePolicy.For(role).Description,
+                RequiresMfa = OrganisationRolePolicy.For(role).RequiresMfa
+            }).ToList();
+        }
+
+        public async Task ChangeMemberRoleAsync(int organisationId, int requesterId, Roles requesterRole, int memberId, string role)
+        {
+            QueuedEmail? email = null;
+
+            // Locking the member too makes turning off MFA wait, so it always sees the new role.
+            await ChangeAsync(organisationId, lockedUserId: memberId, change: async organisation =>
+            {
+                var rights = await EnsureCanAssignRolesAsync(organisation, requesterId, requesterRole);
+
+                var newRole = ParseName<OrganisationMemberRole>(role)
+                    ?? throw new ArgumentException($"Invalid role: '{role}'.");
+                if (newRole == OrganisationMemberRole.Owner)
+                    throw new ArgumentException("The role Owner cannot be assigned. Transfer the ownership instead.");
+                if (memberId == requesterId)
+                    throw new InvalidOperationException("You cannot change your own role.");
+
+                var membership = organisation.Members.FirstOrDefault(m => m.MemberId == memberId)
+                    ?? throw new InvalidOperationException(NotAMemberMessage);
+                // The current role counts too: whoever may not give a role may not take it away either.
+                if (!rights.AssignableRoles.Contains(newRole) || !rights.AssignableRoles.Contains(membership.Role))
+                    throw new UnauthorizedAccessException("Your role does not allow this change.");
+
+                if (membership.Role == newRole)
+                    return;
+
+                var member = await _userRepository.FindByIdAsync(memberId)
+                    ?? throw new InvalidOperationException(NotAMemberMessage);
+                await _auditLogRepository.AddAsync(CreateRoleAudit(organisation, member, membership.Role, newRole, requesterId));
+                membership.Role = newRole;
+
+                var rules = OrganisationRolePolicy.For(newRole);
+                email = new QueuedEmail(member.Email, OrganisationRoleChangedEmail.Subject, OrganisationRoleChangedEmail.BuildHtml(
+                    member.Name, organisation.OrganisationName, newRole.ToString(), rules.Description,
+                    isWaitingForMfa: rules.RequiresMfa && member.MfaEnabledAt == null));
+            });
+
+            // Only after the change is saved.
+            if (email != null)
+                _emailQueue.Enqueue(email);
+        }
+
+        private Task<OrganisationRoleRules> EnsureCanAssignRolesAsync(Organisation organisation, int requesterId, Roles requesterRole)
+        {
+            EnsureCanView(organisation.Visibility, organisation.Status,
+                isOwner: organisation.OwnerId == requesterId, isMember: GetRoleOf(organisation, requesterId) != null);
+            return EnsureCanAsync(OrganisationAction.AssignRoles, organisation, requesterId, requesterRole);
+        }
+
+        /// <summary>The automatic audit entry has only the number of the role, so this one says what happened.</summary>
+        private AuditLog CreateRoleAudit(Organisation organisation, User member, OrganisationMemberRole oldRole, OrganisationMemberRole newRole, int requesterId)
+        {
+            string Serialize(OrganisationMemberRole role) =>
+                JsonSerializer.Serialize(new { MemberId = member.Id, Member = member.Username, Role = role.ToString() });
+
+            return new AuditLog
+            {
+                EntityName = nameof(Organisation),
+                EntityId = organisation.Id.ToString(),
+                Action = AuditAction.OrganisationRoleChanged,
+                UserId = requesterId,
+                Username = _currentUserService.Username ?? string.Empty,
+                IpAddress = _currentUserService.IpAddress,
+                Timestamp = DateTime.UtcNow,
+                OldValues = Serialize(oldRole),
+                NewValues = Serialize(newRole)
+            };
+        }
+
+        /// <summary>Only the owner sees who waits for MFA, and everyone else only themselves.</summary>
+        private async Task MarkWaitingForMfaAsync(List<OrganisationMemberDTO> members, int requesterId, bool isOwner)
+        {
+            var visible = members
+                .Where(m => isOwner || m.MemberId == requesterId)
+                .Where(m => OrganisationRolePolicy.RolesRequiringMfa.Any(role => role.ToString() == m.Role))
+                .ToList();
+            if (visible.Count == 0)
+                return;
+
+            var withoutMfa = await _mfaRepository.FindUsersWithoutMfaAsync(visible.Select(m => m.MemberId).ToList());
+            foreach (var member in visible.Where(m => withoutMfa.Contains(m.MemberId)))
+                member.IsWaitingForMfa = true;
         }
         #endregion
 
         #region Helper Methods
-        private static void EnsureCanManage(Organisation organisation, int requesterId, Roles requesterRole)
+        private const string NotAMemberMessage = "The specified user is not a member of this organisation.";
+
+        /// <summary>
+        /// Changes and saves an organisation while its row is locked, so simultaneous changes run one after another
+        /// and each checks the current roles. Without it, a transfer and a role change could both succeed, and the new
+        /// owner would lose the role Owner.
+        /// </summary>
+        private Task ChangeAsync(int organisationId, Func<Organisation, Task> change, int? lockedUserId = null) =>
+            _organisationRepository.ExecuteWithOrganisationLockAsync(organisationId, lockedUserId, async () =>
+            {
+                var organisation = await _organisationRepository.GetOrganisationByIdAsync(organisationId)
+                    ?? throw new KeyNotFoundException("Organisation not found");
+                await change(organisation);
+                await _organisationRepository.SaveChangesAsync();
+            });
+
+        /// <summary>The database does not store the kind, and without it browsers would read the value as local time.</summary>
+        private static DateTime AsUtc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
+
+        private static OrganisationMemberRole? GetRoleOf(Organisation organisation, int userId)
         {
-            if (requesterRole == Roles.Admin)
-                return; // Admin can manage any organisation
-
-            if (organisation.OwnerId == requesterId)
-                return; // Owner can manage their own organisation
-
-            throw new UnauthorizedAccessException("Only administrators and organisation owners can perform this action.");
+            return organisation.OwnerId == userId
+                ? OrganisationMemberRole.Owner
+                : organisation.Members.FirstOrDefault(m => m.MemberId == userId)?.Role;
         }
 
-        private static OrganisationVisibility ParseVisibility(string? visibility)
+        /// <summary>A hidden private organisation gets the same answer as one that does not exist.</summary>
+        private static void EnsureCanView(OrganisationVisibility visibility, OrganisationStatus status, bool isOwner, bool isMember)
         {
-            var value = visibility?.Trim();
-            return value != null
-                && Enum.TryParse<OrganisationVisibility>(value, ignoreCase: true, out var parsed)
-                && Enum.IsDefined(parsed)
-                && Enum.GetNames<OrganisationVisibility>().Contains(value, StringComparer.OrdinalIgnoreCase)
-                    ? parsed
-                    : throw new ArgumentException($"Invalid visibility value: '{visibility}'. Expected 'Public' or 'Private'.");
+            if (visibility != OrganisationVisibility.Public && !isMember)
+                throw new KeyNotFoundException("Organisation not found");
+            if (status != OrganisationStatus.Active && !isOwner)
+                throw new InvalidOperationException("This organisation is not active.");
         }
 
-        private static OrganisationSubscriptionType ParseSubscriptionType(string? subscriptionType)
+        private async Task<bool> HasMfaAsync(int userId) => (await _mfaRepository.FindUsersWithoutMfaAsync([userId])).Count == 0;
+
+        /// <summary>
+        /// Checks an action against the current role and MFA state in the database, and returns everything the requester
+        /// may do.
+        /// </summary>
+        private async Task<OrganisationRoleRules> EnsureCanAsync(OrganisationAction action, Organisation organisation, int requesterId, Roles requesterRole)
         {
-            var value = subscriptionType?.Trim();
-            return value != null
-                && Enum.TryParse<OrganisationSubscriptionType>(value, ignoreCase: true, out var parsed)
-                && Enum.IsDefined(parsed)
-                && Enum.GetNames<OrganisationSubscriptionType>().Contains(value, StringComparer.OrdinalIgnoreCase)
-                    ? parsed
-                    : throw new ArgumentException($"Invalid subscription type value: '{subscriptionType}'. Expected 'Free' or 'Paid'.");
+            var role = GetRoleOf(organisation, requesterId);
+            if (role != OrganisationMemberRole.Owner && requesterRole == Roles.Admin)
+                return OrganisationRolePolicy.Administrator.Can(action) ? OrganisationRolePolicy.Administrator : throw NotAllowed();
+            if (role is not { } memberRole || !OrganisationRolePolicy.For(memberRole).Can(action))
+                throw NotAllowed();
+
+            var rights = OrganisationRolePolicy.GetEffective(memberRole,
+                hasMfa: OrganisationRolePolicy.For(memberRole).RequiresMfa && await HasMfaAsync(requesterId));
+            if (!rights.Can(action))
+                throw new UnauthorizedAccessException($"Turn on two-factor authentication to use the rights of the role {memberRole}.");
+            if (organisation.Status != OrganisationStatus.Active && !rights.WorksWhileInactive)
+                throw new InvalidOperationException("This organisation is not active.");
+            return rights;
+
+            static UnauthorizedAccessException NotAllowed() => new("You do not have permission to do this in this organisation.");
         }
+
+        /// <summary>Accepts only the name of a value, never its number.</summary>
+        private static T? ParseName<T>(string? text) where T : struct, Enum
+        {
+            var name = Enum.GetNames<T>().FirstOrDefault(n => n.Equals(text?.Trim(), StringComparison.OrdinalIgnoreCase));
+            return name == null ? null : Enum.Parse<T>(name);
+        }
+
+        private static OrganisationVisibility ParseVisibility(string? visibility) => ParseName<OrganisationVisibility>(visibility)
+            ?? throw new ArgumentException($"Invalid visibility value: '{visibility}'. Expected 'Public' or 'Private'.");
+
+        private static OrganisationSubscriptionType ParseSubscriptionType(string? subscriptionType) => ParseName<OrganisationSubscriptionType>(subscriptionType)
+            ?? throw new ArgumentException($"Invalid subscription type value: '{subscriptionType}'. Expected 'Free' or 'Paid'.");
 
         private static void ValidatePricing(OrganisationSubscriptionType subscriptionType, decimal? monthlyPrice, decimal? yearlyPrice)
         {
@@ -357,7 +531,7 @@ namespace ExcursionSaaS.Application.Services
                 DistanceKm = organisation.DistanceKm
             };
         }
-        private static OrganisationDetailsDTO ToDetailsDTO(Organisation organisation, int requesterId)
+        private static OrganisationDetailsDTO ToDetailsDTO(Organisation organisation, OrganisationMemberRole? myRole, bool isWaitingForMfa)
         {
             return new OrganisationDetailsDTO
             {
@@ -366,7 +540,9 @@ namespace ExcursionSaaS.Application.Services
                 OrganisationLogo = organisation.OrganisationLogo,
                 OrganisationDescription = organisation.OrganisationDescription,
                 OwnerId = organisation.OwnerId,
-                IsMember = organisation.OwnerId == requesterId || organisation.Members.Any(m => m.MemberId == requesterId),
+                IsMember = myRole != null,
+                MyRole = myRole?.ToString(),
+                IsWaitingForMfa = isWaitingForMfa,
                 OwnerUsername = organisation.Owner.Username,
                 Visibility = organisation.Visibility.ToString(),
                 Status = organisation.Status.ToString(),
@@ -379,7 +555,7 @@ namespace ExcursionSaaS.Application.Services
                 RatingsCount = organisation.RatingsCount,
                 Latitude = organisation.Latitude,
                 Longitude = organisation.Longitude,
-                CreatedAt = organisation.CreatedAt
+                CreatedAt = AsUtc(organisation.CreatedAt)
             };
         }
         #endregion

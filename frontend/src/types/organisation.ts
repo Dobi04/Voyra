@@ -11,6 +11,25 @@ export type OrganisationSummary = {
   distanceKm: number | null;
 };
 
+/** A person's place in one organisation, separate from the account role. */
+export type OrganisationRole = 'Owner' | 'Manager' | 'Organiser' | 'Guide' | 'Driver' | 'Participant';
+
+export type OrganisationMember = {
+  memberId: number;
+  username: string;
+  role: OrganisationRole;
+  joinedAt: string;
+  /** Sent only to the owner and to that member, and only when it is true. */
+  isWaitingForMfa?: true;
+};
+
+/** A role that the owner can give, with the texts for the dialog. */
+export type AssignableRole = {
+  role: string;
+  description: string;
+  requiresMfa: boolean;
+};
+
 export type OrganisationDetails = {
   id: number;
   organisationName: string;
@@ -18,8 +37,11 @@ export type OrganisationDetails = {
   organisationDescription: string | null;
   ownerId: number;
   isMember: boolean;
+  myRole: OrganisationRole | null;
+  /** The current user's own role has no additional rights until they turn on two-factor authentication. */
+  isWaitingForMfa: boolean;
   ownerUsername: string;
-  visibility: string;
+  visibility: 'Public' | 'Private';
   status: string;
   type: string;
   subscriptionType: 'Free' | 'Paid';
@@ -48,7 +70,7 @@ export type JoinedOrganisation = {
   unreadNotificationsCount: number;
 };
 
-export type CreateOrganisationPayload = {
+export type OrganisationPayload = {
   organisationName: string;
   organisationLogo: string;
   organisationDescription: string;

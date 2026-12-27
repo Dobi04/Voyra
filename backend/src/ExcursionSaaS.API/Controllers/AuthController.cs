@@ -95,6 +95,7 @@ namespace ExcursionSaaS.API.Controllers
             {
                 var result = await _authService.LoginWithMfaAsync(Request.Cookies[AuthCookies.Mfa], dto.Code);
                 AuthCookies.ClearMfa(Response);
+                AuthCookies.ClearGoogleStep(Response);
                 AuthCookies.SetSession(Response, _configuration, result.Token);
                 result.Token = string.Empty;
                 return Ok(result);

@@ -38,6 +38,10 @@ namespace ExcursionSaaS.Infrastructure
             services.AddSingleton<ISecretProtector, SecretProtector>();
             services.AddSingleton<ITotpService, TotpService>();
             services.AddSingleton<IMfaTokenService, MfaTokenService>();
+            services.AddSingleton<ITicketProtector, TicketProtector>();
+            services.AddSingleton(_ => new GoogleBackchannel(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }));
+            services.AddSingleton<IGoogleIdentityProvider, GoogleIdentityProvider>();
+            services.AddScoped<IGoogleTicketRepository, GoogleTicketRepository>();
             services.AddScoped<IEmailSender, SmtpEmailSender>();
             services.AddSingleton<EmailQueue>();
             services.AddSingleton<IEmailQueue>(provider => provider.GetRequiredService<EmailQueue>());

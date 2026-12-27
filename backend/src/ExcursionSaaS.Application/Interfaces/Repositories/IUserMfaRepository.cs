@@ -9,6 +9,9 @@ public interface IUserMfaRepository
     Task<UserMfa?> FindAsync(int userId);
     Task<List<MfaRecoveryCode>> GetRecoveryCodesAsync(int userId);
     Task<int> CountRecoveryCodesAsync(int userId);
+
+    /// <summary>Which of these users have MFA turned off right now.</summary>
+    Task<List<int>> FindUsersWithoutMfaAsync(IReadOnlyCollection<int> userIds);
     #endregion
 
     #region Command Methods

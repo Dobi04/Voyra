@@ -156,6 +156,7 @@ builder.Services.AddAuthorization();
 
 #region Rate Limiting
 builder.Services.AddSingleton<LogoUploadLimitFilter>();
+builder.Services.AddSingleton<RoleChangeLimitFilter>();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;

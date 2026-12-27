@@ -45,3 +45,10 @@ public sealed class LogoUploadLimitFilter() : AccountLimitFilter(UploadsPerHour,
 {
     public const int UploadsPerHour = 10;
 }
+
+/// <summary>Every change sends an email to the member, so an owner must not be able to send many.</summary>
+public sealed class RoleChangeLimitFilter() : AccountLimitFilter(ChangesPerHour,
+    $"You can change up to {ChangesPerHour} roles per hour. Please try again later.")
+{
+    public const int ChangesPerHour = 30;
+}

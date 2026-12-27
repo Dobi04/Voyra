@@ -13,6 +13,7 @@ public interface IOrganisationService
     Task<PagedResponseDTO<OrganisationMemberDTO>> GetMembersAsync(int organisationId, int requesterId, int page, int pageSize);
     Task<List<JoinedOrganisationDTO>> GetJoinedOrganisationsAsync(int requesterId);
     Task<List<OrganisationSummaryDTO>> GetOwnedOrganisationsAsync(int requesterId);
+    Task<List<AssignableRoleDTO>> GetAssignableRolesAsync(int organisationId, int requesterId, Roles requesterRole);
     #endregion
 
     #region Command Methods
@@ -23,5 +24,6 @@ public interface IOrganisationService
     Task LeaveOrganisationAsync(int organisationId, int requesterId);
     Task RemoveFromOrganisationAsync(int organisationId, int requesterId, Roles requesterRole, int memberToRemoveId);
     Task TransferOwnershipAsync(int organisationId, int requesterId, Roles requesterRole, int newOwnerId);
+    Task ChangeMemberRoleAsync(int organisationId, int requesterId, Roles requesterRole, int memberId, string role);
     #endregion
 }

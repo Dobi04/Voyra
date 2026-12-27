@@ -1,7 +1,7 @@
 # Audit log
 
 Code: `AuditSaveChangesInterceptor`, `AuthService`, `MfaService`, `SecondFactorVerifier`, `GoogleSignInService`,
-`GoogleLinker`, `GoogleAccountService`, `AuditLogService`, `AuditLogController`.
+`GoogleLinker`, `GoogleAccountService`, `OrganisationService`, `AuditLogService`, `AuditLogController`.
 
 ## What is recorded
 
@@ -14,6 +14,9 @@ Code: `AuditSaveChangesInterceptor`, `AuthService`, `MfaService`, `SecondFactorV
 - **Google:** `GoogleConnected` and `GoogleDisconnected`. A sign-in with Google is an ordinary `Login` or `LoginFailed` with
   `Method: Google`, and a refused one also has a `Reason`. An attempt that matches no account is not in the audit log.
   Tokens, codes and the Google ID are never included.
+- **Roles in organisations:** `OrganisationRoleChanged`, saved in the history of the `Organisation`, with the member and
+  the names of the old and new role. The automatic entry for `OrganisationMember` has only the number of the role. A
+  transfer of ownership has only the automatic entries.
 - **Password resets:** `PasswordReset`, written by `PasswordResetService`. The code and password are never included.
 
 Each entry has the user, IP address, UTC time, and old and new values as JSON. Updates store only
@@ -40,4 +43,4 @@ Both endpoints require the `Admin` role:
 
 Actions are numbers in responses: 0 Create, 1 Update, 2 Delete, 3 Login, 4 LoginFailed, 5 PasswordReset,
 6 MfaEnabled, 7 MfaDisabled, 8 MfaAppReplaced, 9 MfaRecoveryCodesCreated, 10 MfaFailed,
-11 GoogleConnected, 12 GoogleDisconnected.
+11 GoogleConnected, 12 GoogleDisconnected, 13 OrganisationRoleChanged.

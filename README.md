@@ -17,6 +17,7 @@ The code uses the project's original name, `ExcursionSaaS`, for namespaces and p
 | Two-factor authentication with an authenticator app and recovery codes | Implemented, optional |
 | My account page: view details, change name and surname | Implemented |
 | Organisations: browse, search, create, edit, delete, join, leave, transfer ownership | Implemented |
+| Roles in organisations: Manager, Organiser, Guide and Driver, assigned by the owner | Implemented; only Manager has additional rights so far |
 | Top organisations by popularity or distance | Implemented |
 | Logo upload (PNG, JPG, WEBP, up to 2 MB) | Implemented |
 | Audit log with filters, for administrators | Implemented |
@@ -238,6 +239,7 @@ In environment variables, replace `:` with `__`, for example `Jwt__Key`.
 | `Uploads:Path` | No | Defaults to `uploads/` in the API folder |
 | `ForwardedHeaders:KnownProxies:0`, `ForwardedHeaders:KnownNetworks:0` | Behind a proxy | Only listed proxies are trusted for client IP addresses |
 | `Seed:Enabled`, `Seed:Password` | No | Create test accounts; work only in `Development` |
+| `Seed:MfaKey` | No | Turns two-factor authentication on for `seed-manager`. See [test accounts](docs/testing.md#test-accounts) |
 | `VITE_API_BASE_URL` (frontend) | No | Set at build time when the API is on another origin |
 
 ## Optional: MySQL replication
@@ -278,7 +280,9 @@ All routes start with `/api`. Swagger documents the request and response bodies.
 | `GET /Organisation`, `/Organisation/top`, `/Organisation/{id}` | Public; private organisations are visible to members only |
 | `GET /Organisation/joined`, `POST /Organisation/{id}/join`, `DELETE /Organisation/{id}/leave` | Signed in |
 | `GET /Organisation/owned`, `POST /Organisation`, `POST /Organisation/logo` | Signed in; a user can own up to 2 organisations when creating one, and upload 10 logos per hour |
-| `PUT`, `DELETE /Organisation/{id}`, `DELETE /Organisation/{id}/members/{memberId}`, `POST /Organisation/{id}/promote/{memberId}` | That organisation's owner, or Admin |
+| `DELETE /Organisation/{id}`, `POST /Organisation/{id}/promote/{memberId}` | That organisation's owner, or Admin |
+| `PUT /Organisation/{id}`, `DELETE /Organisation/{id}/members/{memberId}` | That organisation's owner, or Admin; [partly its managers](docs/organisations.md#who-can-do-what) |
+| `GET /Organisation/{id}/assignable-roles`, `PUT /Organisation/{id}/members/{memberId}/role` | That organisation's owner; 30 changes per hour |
 | `GET /AuditLog`, `/AuditLog/entity/{entityName}/{entityId}`, `/Admin/accounts-without-mfa` | Admin |
 
 The JWT is stored in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie. Requests are limited

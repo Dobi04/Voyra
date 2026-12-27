@@ -1,8 +1,10 @@
+using ExcursionSaaS.Domain.Entities;
 using ExcursionSaaS.Domain.Enums.Organisations;
 using ExcursionSaaS.Domain.Enums.Users;
 using ExcursionSaaS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using OtpNet;
 using System.Net;
 using System.Net.Http.Json;
 
@@ -11,10 +13,10 @@ namespace ExcursionSaaS.Tests.Integration;
 [Collection(ApiCollection.Name)]
 public class DevelopmentDataSeederTests(ApiFactory api)
 {
-    private async Task Seed(string? password)
+    private async Task Seed(string? password, string? mfaKey = null)
     {
         await using var scope = api.Services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<DevelopmentDataSeeder>().SeedAsync(password);
+        await scope.ServiceProvider.GetRequiredService<DevelopmentDataSeeder>().SeedAsync(password, mfaKey);
     }
 
     [MySqlTheory]
@@ -32,7 +34,7 @@ public class DevelopmentDataSeederTests(ApiFactory api)
         await api.WithDbAsync(async db =>
         {
             var users = await db.Users.Where(u => u.Username.StartsWith("seed-")).ToListAsync();
-            Assert.Equal(4, users.Count);
+            Assert.Equal(8, users.Count);
             Assert.Equal(Enum.GetValues<Roles>().Order(), users.Select(u => u.Role).Distinct().Order());
 
             var organisations = await db.Organisations.Include(o => o.Members)
@@ -43,8 +45,79 @@ public class DevelopmentDataSeederTests(ApiFactory api)
         });
 
         var client = api.CreateApiClient();
-        foreach (var username in new[] { DevelopmentDataSeeder.AdminUsername, DevelopmentDataSeeder.OwnerUsername, DevelopmentDataSeeder.UserUsername, DevelopmentDataSeeder.DriverUsername })
+        foreach (var username in new[]
+        {
+            DevelopmentDataSeeder.AdminUsername, DevelopmentDataSeeder.OwnerUsername, DevelopmentDataSeeder.UserUsername, DevelopmentDataSeeder.DriverUsername,
+            DevelopmentDataSeeder.ManagerUsername, DevelopmentDataSeeder.ManagerWithoutMfaUsername, DevelopmentDataSeeder.OrganiserUsername, DevelopmentDataSeeder.GuideUsername
+        })
             Assert.Equal(HttpStatusCode.OK,
                 (await client.PostAsJsonAsync("/api/Auth/login", new { username, password = "seed-password" })).StatusCode);
+    }
+
+    [MySqlTheory]
+    [InlineData("not base32!")]
+    [InlineData("GEZDGNBV")] // Too short.
+    public async Task Refuses_an_invalid_mfa_key(string key)
+        => await Assert.ThrowsAsync<InvalidOperationException>(() => Seed("seed-password", key));
+
+    [MySqlFact]
+    public async Task The_mfa_key_turns_mfa_on_for_one_manager_also_when_it_is_added_later()
+    {
+        const string key = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+        await Seed("seed-password");
+        await Seed("seed-password", key);
+        await Seed("seed-password", key);
+
+        await api.WithDbAsync(async db => Assert.Equal([DevelopmentDataSeeder.ManagerUsername],
+            await db.Users.Where(u => u.Username.StartsWith("seed-") && u.MfaEnabledAt != null).Select(u => u.Username).ToListAsync()));
+
+        var browser = new Browser(api);
+        var login = await browser.Post("/api/Auth/login", new { username = DevelopmentDataSeeder.ManagerUsername, password = "seed-password" });
+        Assert.Contains("\"mfaRequired\":true", await login.Content.ReadAsStringAsync());
+        var code = new Totp(Base32Encoding.ToBytes(key)).ComputeTotp();
+        Assert.Equal(HttpStatusCode.OK, (await browser.Post("/api/Auth/login/mfa", new { code })).StatusCode);
+    }
+
+    [MySqlFact]
+    public async Task A_recreated_organisation_has_every_role_and_a_duplicate_does_no_harm()
+    {
+        await Seed("seed-password");
+        await api.WithDbAsync(db => db.Organisations.Where(o => o.OrganisationName == DevelopmentDataSeeder.FreeOrganisationName).ExecuteDeleteAsync());
+        await Seed("seed-password");
+
+        await api.WithDbAsync(async db =>
+        {
+            var organisation = await db.Organisations.Include(o => o.Members).SingleAsync(o => o.OrganisationName == DevelopmentDataSeeder.FreeOrganisationName);
+            Assert.Equal(Enum.GetValues<OrganisationMemberRole>().Order(), organisation.Members.Select(m => m.Role).Distinct().Order());
+
+            // As after transferring the organisation away, restarting, and getting it back.
+            db.Organisations.Add(new Organisation { OrganisationName = organisation.OrganisationName, OrganisationDescription = "Copy", OwnerId = organisation.OwnerId });
+            await db.Users.Where(u => u.Username == DevelopmentDataSeeder.GuideUsername).ExecuteDeleteAsync();
+            await db.SaveChangesAsync();
+        });
+        await Seed("seed-password");
+        await api.WithDbAsync(db => db.Organisations.Where(o => o.OrganisationName == DevelopmentDataSeeder.FreeOrganisationName).ExecuteDeleteAsync());
+    }
+
+    [MySqlFact]
+    public async Task An_older_database_gets_the_new_accounts_but_a_removed_member_does_not_come_back()
+    {
+        await Seed("seed-password");
+        await api.WithDbAsync(async db =>
+        {
+            await db.Users.Where(u => u.Username == DevelopmentDataSeeder.OrganiserUsername).ExecuteDeleteAsync(); // As before this role existed.
+            await db.OrganisationMembers.Where(m => m.Member.Username == DevelopmentDataSeeder.GuideUsername).ExecuteDeleteAsync();
+        });
+
+        await Seed("seed-password");
+
+        await api.WithDbAsync(async db =>
+        {
+            Assert.Equal(OrganisationMemberRole.Organiser,
+                (await db.OrganisationMembers.SingleAsync(m => m.Member.Username == DevelopmentDataSeeder.OrganiserUsername)).Role);
+            Assert.False(await db.OrganisationMembers.AnyAsync(m => m.Member.Username == DevelopmentDataSeeder.GuideUsername));
+            // So that the other tests find every role again.
+            await db.Users.Where(u => u.Username == DevelopmentDataSeeder.GuideUsername).ExecuteDeleteAsync();
+        });
     }
 }

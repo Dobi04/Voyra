@@ -3,6 +3,7 @@ import { apiClient } from '../../api/client';
 import { getErrorMessage } from '../../lib/http';
 import darkLogo from '../../assets/voyra-logo-dark.jpg';
 import lightLogo from '../../assets/voyra-logo-light.jpg';
+import GoogleSignInSection from './google/GoogleSignInSection';
 import MfaLoginForm from './MfaLoginForm';
 import PasswordResetForm from './PasswordResetForm';
 
@@ -333,6 +334,7 @@ export default function AuthModal({ isOpen, mode, isDark, onClose, onModeChange,
                 {isSubmitting ? 'Please wait...' : mode === 'signin' ? 'Create account' : 'Log in'}
               </button>
             </form>
+            <GoogleSignInSection isDark={isDark} />
           </>
         )}
 

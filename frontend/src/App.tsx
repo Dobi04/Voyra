@@ -12,6 +12,7 @@ import AdminPage from './pages/AdminPage';
 import AccountPage from './pages/AccountPage';
 import MfaPage from './pages/MfaPage';
 import GooglePage from './pages/GooglePage';
+import GoogleReturnPage from './pages/GoogleReturnPage';
 import AccountsWithoutMfaPage from './pages/AccountsWithoutMfaPage';
 import { apiClient } from './api/client';
 import axios from 'axios';
@@ -47,6 +48,7 @@ function App() {
       <Routes>
         <Route element={<MainLayout />}>
           <Route path="/" element={<HomePage />} />
+          <Route path="/auth/google" element={<GoogleReturnPage />} />
           <Route path="/organisations" element={<OrganisationsPage />} />
           <Route path="/organisations/:id" element={<OrganisationDetailsPage />} />
           {/* The old address, kept for saved links. */}

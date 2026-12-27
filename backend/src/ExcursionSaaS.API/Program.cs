@@ -202,7 +202,7 @@ if (app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("Seed:En
 {
     await using var scope = app.Services.CreateAsyncScope();
     await scope.ServiceProvider.GetRequiredService<DevelopmentDataSeeder>()
-        .SeedAsync(app.Configuration["Seed:Password"]);
+        .SeedAsync(app.Configuration["Seed:Password"], app.Configuration["Seed:MfaKey"]);
 }
 
 if (app.Environment.IsDevelopment())

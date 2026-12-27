@@ -9,14 +9,17 @@ passes `theme` and `openAuth` to pages through the router's outlet context.
 
 | Route | Access |
 | --- | --- |
-| `/`, `/organisations`, `/organisations/:id` | Everyone |
-| `/my-organisations`, `/joined-organisations`, `/payments`, `/account`, `/account/mfa` | Signed in |
+| `/`, `/organisations`, `/organisations/:id`, `/auth/google` | Everyone |
+| `/my-organisations`, `/joined-organisations`, `/payments`, `/account`, `/account/mfa`, `/account/google` | Signed in |
 | `/admin`, `/admin/mfa` | Admin |
 
 `/organisations/:id/workspace` is an old address that redirects to `/organisations/:id`.
 
 `ProtectedRoute.tsx` enforces access and `navigation.ts` decides which links are shown. Change
 them together. They only improve the interface: the API enforces permissions.
+
+`/auth/google` is where users land after Google. It asks the API what to do next: see
+[Authentication](authentication.md#sign-in-with-google).
 
 `/payments` is a placeholder, because payments are not implemented yet.
 

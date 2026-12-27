@@ -34,7 +34,9 @@ public class AccountApiTests(ApiFactory api)
         Assert.Equal(user.Username, account.GetProperty("username").GetString());
         Assert.Equal(user.Email, account.GetProperty("email").GetString());
         Assert.Equal(role.ToString(), account.GetProperty("role").GetString());
-        Assert.DoesNotContain("password", body, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("passwordHash", body, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(user.PasswordHash!, body);
+        Assert.DoesNotContain("googleSubject", body, StringComparison.OrdinalIgnoreCase);
     }
 
     [MySqlFact]

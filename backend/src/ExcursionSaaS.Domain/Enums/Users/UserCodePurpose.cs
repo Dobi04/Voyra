@@ -4,6 +4,8 @@ namespace ExcursionSaaS.Domain.Enums.Users
     public enum UserCodePurpose
     {
         PasswordReset = 0,
-        MfaSetup = 1
+        MfaSetup = 1,
+        GoogleConnect = 2,
+        GoogleDisconnect = 3
     }
 }

@@ -75,7 +75,8 @@ public class AuthApiTests(ApiFactory api)
         var first = await client.PostAsJsonAsync("/api/Auth/register", Registration(name));
         await api.Email.WaitForFailureAsync(email);
         var repeated = await client.PostAsJsonAsync("/api/Auth/register", Registration(name));
-        var taken = await client.PostAsJsonAsync("/api/Auth/register", Registration(existing.Username));
+        var taken = await client.PostAsJsonAsync("/api/Auth/register",
+            new { name = "Ana", surname = "Anic", username = NewName(), email = existing.Email, password = "password1" });
 
         Assert.All(new[] { first, repeated, taken }, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
         var answer = await first.Content.ReadAsStringAsync();
@@ -90,6 +91,30 @@ public class AuthApiTests(ApiFactory api)
         var code = await WaitForCode(email);
         (await client.PostAsJsonAsync("/api/Auth/verify-email", new { email, code })).EnsureSuccessStatusCode();
         Assert.Equal("User", await CurrentRole(client));
+    }
+
+    /// <summary>
+    /// A username is reported only when a real account has it. If one that waits for verification were reported too,
+    /// registering it with someone's email and trying again would show whether that email has an account.
+    /// </summary>
+    [MySqlFact]
+    public async Task Registration_reports_a_used_username_but_never_reveals_an_email()
+    {
+        var (_, existing) = await api.SignInAsync(Roles.User);
+        async Task<(HttpStatusCode, string)> Register(string username, string email)
+        {
+            var response = await api.CreateApiClient().PostAsJsonAsync("/api/Auth/register",
+                new { name = "Ana", surname = "Anic", username, email, password = "password1" });
+            return (response.StatusCode, await response.Content.ReadAsStringAsync());
+        }
+
+        var (status, body) = await Register(existing.Username.ToUpperInvariant(), $"{NewName()}@example.test");
+        Assert.Equal(HttpStatusCode.BadRequest, status);
+        Assert.Contains("This username is already in use.", body);
+
+        var (withUsedEmail, withNewEmail) = (NewName(), NewName());
+        Assert.Equal(await Register(withUsedEmail, existing.Email), await Register(withNewEmail, $"{withNewEmail}@example.test"));
+        Assert.Equal(await Register(withUsedEmail, $"{NewName()}@example.test"), await Register(withNewEmail, $"{NewName()}@example.test"));
     }
 
     [MySqlFact]

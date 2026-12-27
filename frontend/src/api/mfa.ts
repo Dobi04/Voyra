@@ -1,5 +1,5 @@
 import { apiClient } from './client';
-import type { MfaConfirmation, MfaSetup, MfaStatus } from '../types/mfa';
+import type { IdentityConfirmation, MfaSetup, MfaStatus } from '../types/mfa';
 
 const baseUrl = '/api/Account/mfa';
 
@@ -13,12 +13,12 @@ export async function sendMfaSetupCode(): Promise<string> {
   return response.data.message;
 }
 
-export async function startMfaSetup(data: MfaConfirmation): Promise<MfaSetup> {
+export async function startMfaSetup(data: IdentityConfirmation): Promise<MfaSetup> {
   const response = await apiClient.post<MfaSetup>(`${baseUrl}/setup`, data);
   return response.data;
 }
 
-export async function startMfaReplacement(data: MfaConfirmation): Promise<MfaSetup> {
+export async function startMfaReplacement(data: IdentityConfirmation): Promise<MfaSetup> {
   const response = await apiClient.post<MfaSetup>(`${baseUrl}/replace`, data);
   return response.data;
 }
@@ -29,12 +29,12 @@ export async function confirmMfaApp(code: string): Promise<string[]> {
   return response.data.recoveryCodes;
 }
 
-export async function createRecoveryCodes(data: MfaConfirmation): Promise<string[]> {
+export async function createRecoveryCodes(data: IdentityConfirmation): Promise<string[]> {
   const response = await apiClient.post<{ recoveryCodes: string[] }>(`${baseUrl}/recovery-codes`, data);
   return response.data.recoveryCodes;
 }
 
-export async function disableMfa(data: MfaConfirmation): Promise<string> {
+export async function disableMfa(data: IdentityConfirmation): Promise<string> {
   const response = await apiClient.post<{ message: string }>(`${baseUrl}/disable`, data);
   return response.data.message;
 }

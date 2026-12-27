@@ -13,6 +13,7 @@ The code uses the project's original name, `ExcursionSaaS`, for namespaces and p
 | --- | --- |
 | Registration with a 6-digit email code, login, logout | Implemented |
 | Password reset with an emailed code | Implemented |
+| Sign-in and registration with Google, connecting and disconnecting it | Implemented, optional |
 | Two-factor authentication with an authenticator app and recovery codes | Implemented, optional |
 | My account page: view details, change name and surname | Implemented |
 | Organisations: browse, search, create, edit, delete, join, leave, transfer ownership | Implemented |
@@ -67,6 +68,7 @@ API starts. Sign in with one of the [test accounts](docs/testing.md#test-account
 - If a start fails, `docker compose logs migrate` shows whether a migration was the reason.
 - Registration, password reset and turning on two-factor authentication need a real SMTP account in `.env`. The rest
   works without it.
+- "Continue with Google" appears only after you [set it up](#optional-sign-in-with-google).
 - **Port already in use?** Set another `APP_PORT` or `MYSQL_PORT` in `.env`.
 
 The images contain a finished build, so code changes appear only after `--build`. To develop with hot reload, use
@@ -171,6 +173,53 @@ npm run dev
 Open `http://localhost:5173`. Vite forwards `/api` to the backend, so no frontend
 `.env` file is needed for local work.
 
+## Optional: sign-in with Google
+
+Without these settings, the application works as usual and hides the Google buttons. You need your own Google account
+and a project in [Google Cloud Console](https://console.cloud.google.com/). The names of pages there can change.
+
+1. Create a project, then open **Google Auth Platform** and enter the application name and your support email.
+2. Under **Audience**, choose **External**. While the status is **Testing**, add the Google accounts that you will use as
+   **Test users**.
+3. Under **Data access**, add only the scopes `openid`, `.../auth/userinfo.email` and `.../auth/userinfo.profile`.
+4. Under **Clients**, create a client of the type **Web application**. Under **Authorized redirect URIs**, add the address
+   for each way in which you run the application:
+
+   | How you run it | Redirect URI |
+   | --- | --- |
+   | Docker | `http://localhost:8080/api/Auth/google/callback`, with your `APP_PORT` |
+   | Vite and `dotnet run` | `http://localhost:5173/api/Auth/google/callback` |
+   | Production | `https://your-domain/api/Auth/google/callback` |
+
+   **Authorized JavaScript origins** can stay empty.
+5. Copy the client ID and secret. Store the secret at once, because Google may not show it again.
+6. Set all three values and restart the API. With only some of them, the API does not start and says which are missing.
+   - With Docker, set them in `.env`, then run `docker compose up -d`:
+
+   ```sh
+   Google__ClientId=your-client-id.apps.googleusercontent.com
+   Google__ClientSecret=your-client-secret
+   Google__RedirectUri=http://localhost:8080/api/Auth/google/callback
+   ```
+
+   - Without Docker, add this to `appsettings.Development.json`. The port is the one of Vite:
+
+   ```json
+   "Google": {
+     "ClientId": "your-client-id.apps.googleusercontent.com",
+     "ClientSecret": "your-client-secret",
+     "RedirectUri": "http://localhost:5173/api/Auth/google/callback"
+   }
+   ```
+
+- The redirect address is the address of the **frontend**, which forwards it to the API. It must equal the one at Google
+  exactly, including the port. Otherwise Google shows `redirect_uri_mismatch`.
+- Open the application at the same address. With `localhost` in the settings, a sign-in started at `127.0.0.1` fails,
+  because the browser keeps separate cookies for them.
+- Never commit the client secret. If it leaks, create a new one in Google Cloud Console and delete the old one.
+
+[Authentication](docs/authentication.md#sign-in-with-google) explains how it works.
+
 ## Configuration reference
 
 In environment variables, replace `:` with `__`, for example `Jwt__Key`.
@@ -182,7 +231,8 @@ In environment variables, replace `:` with `__`, for example `Jwt__Key`.
 | `Jwt:Issuer`, `Jwt:Audience` | Yes | The API refuses to start without them |
 | `Jwt:ExpirationMinutes` | Yes | Lifetime of the token and its cookie |
 | `Mfa:EncryptionKey` | Yes | 32 random bytes in base64; the API refuses to start otherwise. Encrypts the keys of authenticator apps. Keep a copy outside the database and its backups: [what happens if it is lost](docs/authentication.md#the-encryption-key) |
-| `Smtp:Host`, `Smtp:Port`, `Smtp:Username`, `Smtp:Password` | For registration, password reset and turning on MFA | Read when an email is sent |
+| `Google:ClientId`, `Google:ClientSecret`, `Google:RedirectUri` | For Google sign-in | All or none; the API refuses to start with only some of them. See [Sign-in with Google](#optional-sign-in-with-google) |
+| `Smtp:Host`, `Smtp:Port`, `Smtp:Username`, `Smtp:Password` | For registration, password reset, turning on MFA and connecting Google | Read when an email is sent |
 | `Smtp:From`, `Smtp:EnableSsl` | No | Default to the username and `true` |
 | `Cors:AllowedOrigins:0`, `:1`, ... | In production | Defaults to `http://localhost:5173` |
 | `Uploads:Path` | No | Defaults to `uploads/` in the API folder |
@@ -221,8 +271,10 @@ All routes start with `/api`. Swagger documents the request and response bodies.
 | --- | --- |
 | `POST /Auth/register`, `/Auth/verify-email`, `/Auth/resend-code`, `/Auth/login`, `/Auth/login/mfa`, `/Auth/logout`, `/Auth/forgot-password`, `/Auth/reset-password` | Public |
 | `GET /Auth/me` | Public; empty values when signed out |
+| `GET /Auth/google`, `/Auth/google/callback`, `/Auth/google/result`, `POST /Auth/google/start`, `/Auth/google/register`, `/Auth/google/link` | Public |
 | `GET`, `PUT /Account` | Signed in; own account only |
 | `GET /Account/mfa`, `POST /Account/mfa/setup/email-code`, `/Account/mfa/setup`, `/Account/mfa/confirm`, `/Account/mfa/replace`, `/Account/mfa/recovery-codes`, `/Account/mfa/disable` | Signed in; own account only. Admin cannot turn MFA off |
+| `POST /Account/google/connect/start`, `/Account/google/connect/email-code`, `/Account/google/connect`, `/Account/google/disconnect/email-code`, `/Account/google/disconnect`, `/Account/google/confirm` | Signed in; own account only. Google cannot be disconnected from an account without a password |
 | `GET /Organisation`, `/Organisation/top`, `/Organisation/{id}` | Public; private organisations are visible to members only |
 | `GET /Organisation/joined`, `POST /Organisation/{id}/join`, `DELETE /Organisation/{id}/leave` | Signed in |
 | `GET /Organisation/owned`, `POST /Organisation`, `POST /Organisation/logo` | Signed in; a user can own up to 2 organisations when creating one, and upload 10 logos per hour |

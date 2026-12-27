@@ -2,18 +2,21 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { apiClient } from '../api/client';
+import * as navigation from '../lib/navigation';
 import { apiError, renderPage } from '../test/utils';
 import MfaPage from './MfaPage';
 
-const off = { enabledAt: null, isRequired: false, recoveryCodesLeft: 0 };
-const on = { enabledAt: '2026-12-26T10:00:00Z', isRequired: false, recoveryCodesLeft: 9 };
+const off = { enabledAt: null, isRequired: false, hasPassword: true, recoveryCodesLeft: 0 };
+const on = { enabledAt: '2026-12-26T10:00:00Z', isRequired: false, hasPassword: true, recoveryCodesLeft: 9 };
 const setup = { uri: 'otpauth://totp/Voyra:ana?secret=ABCDEFGH', manualKey: 'ABCDEFGH', expiresAt: '2026-12-26T10:10:00Z' };
 const codes = ['AAAA-BBBB-CCCC-DDDD', 'EEEE-FFFF-GGGG-HHHH'];
 
-const open = async (...statuses: object[]) => {
+const open = async (...statuses: object[]) => openWith(null, ...statuses);
+
+const openWith = async (state: object | null, ...statuses: object[]) => {
   const get = vi.spyOn(apiClient, 'get');
   statuses.forEach((status) => get.mockResolvedValueOnce({ data: status }));
-  renderPage(<MfaPage />);
+  renderPage(<MfaPage />, '/', { pathname: '/', state });
   await screen.findByRole('heading', { name: 'Two-factor authentication' });
   return vi.spyOn(apiClient, 'post');
 };
@@ -111,6 +114,47 @@ describe('MfaPage', () => {
     expect(screen.queryByRole('button', { name: 'Turn off' })).not.toBeInTheDocument();
     expect(screen.getByText(/cannot be turned off/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Replace app' })).toBeInTheDocument();
+  });
+
+  describe('without a password', () => {
+    it.each([
+      ['Replace app', 'MfaReplaceApp'],
+      ['New recovery codes', 'MfaNewRecoveryCodes'],
+      ['Turn off', 'MfaDisable'],
+    ])('asks Google to confirm "%s"', async (button, action) => {
+      const openPage = vi.spyOn(navigation, 'openExternalPage').mockImplementation(() => undefined);
+      const post = await open({ ...on, hasPassword: false });
+      await click(button);
+      expect(screen.queryByLabelText('Password')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Authenticator or recovery code')).not.toBeInTheDocument();
+
+      post.mockResolvedValueOnce({ data: { url: 'https://accounts.google.com/x' } });
+      await click('Confirm with Google');
+      expect(post).toHaveBeenCalledWith('/api/Account/google/confirm', { action });
+      expect(openPage).toHaveBeenCalledWith('https://accounts.google.com/x');
+    });
+
+    it('continues the confirmed action with only a code, and asks again for the next one', async () => {
+      const passwordless = { ...on, hasPassword: false };
+      const post = await openWith({ confirmedAction: 'MfaNewRecoveryCodes' }, passwordless, passwordless);
+      expect(screen.getByText(/Confirmed with Google/)).toBeInTheDocument();
+      await userEvent.type(screen.getByLabelText('Authenticator or recovery code'), '123456');
+      post.mockResolvedValueOnce({ data: { recoveryCodes: codes } });
+      await click('Create codes');
+      await screen.findByText(codes[0]);
+      expect(post).toHaveBeenLastCalledWith('/api/Account/mfa/recovery-codes', { code: '123456' });
+
+      await click('I have saved the codes');
+      await userEvent.click(await screen.findByRole('button', { name: 'New recovery codes' }));
+      expect(screen.getByRole('button', { name: 'Confirm with Google' })).toBeInTheDocument();
+    });
+
+    it('ignores a confirmation of another action', async () => {
+      await openWith({ confirmedAction: 'MfaReplaceApp' }, { ...on, hasPassword: false });
+      await click('Cancel');
+      await click('Turn off');
+      expect(screen.getByRole('button', { name: 'Confirm with Google' })).toBeInTheDocument();
+    });
   });
 
   it('shows a loading error', async () => {

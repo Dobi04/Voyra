@@ -23,7 +23,7 @@ public class SecondFactorVerifier : ISecondFactorVerifier
     private readonly IUserMfaRepository _mfaRepository;
     private readonly ISecretProtector _secretProtector;
     private readonly ITotpService _totpService;
-    private readonly IPasswordHasher _passwordHasher;
+    private readonly IFirstFactorVerifier _firstFactorVerifier;
     private readonly IAuditLogRepository _auditLogRepository;
     private readonly ICurrentUserService _currentUserService;
 
@@ -31,21 +31,21 @@ public class SecondFactorVerifier : ISecondFactorVerifier
         IUserMfaRepository mfaRepository,
         ISecretProtector secretProtector,
         ITotpService totpService,
-        IPasswordHasher passwordHasher,
+        IFirstFactorVerifier firstFactorVerifier,
         IAuditLogRepository auditLogRepository,
         ICurrentUserService currentUserService)
     {
         _mfaRepository = mfaRepository;
         _secretProtector = secretProtector;
         _totpService = totpService;
-        _passwordHasher = passwordHasher;
+        _firstFactorVerifier = firstFactorVerifier;
         _auditLogRepository = auditLogRepository;
         _currentUserService = currentUserService;
     }
     #endregion
 
     #region Verification
-    public async Task<SecondFactor?> VerifyAsync(User user, string code, string operation, string? password = null)
+    public async Task<SecondFactor?> VerifyAsync(User user, string code, string operation, FirstFactor firstFactor)
     {
         // Reserved before anything is checked, so simultaneous requests cannot exceed the limit.
         if (!await _mfaRepository.TryReserveAttemptAsync(user.Id, MaxFailedAttempts, AttemptPeriod))
@@ -54,9 +54,9 @@ public class SecondFactorVerifier : ISecondFactorVerifier
             throw new TooManyAttemptsException(LimitMessage);
         }
 
-        if (password != null && !_passwordHasher.Verify(password, user.PasswordHash))
+        if (!await _firstFactorVerifier.IsValidAsync(user, firstFactor))
         {
-            await WriteFailureAsync(user, operation, "WrongPassword");
+            await WriteFailureAsync(user, operation, user.PasswordHash != null ? "WrongPassword" : "NoGoogleConfirmation");
             return null;
         }
 
@@ -69,6 +69,13 @@ public class SecondFactorVerifier : ISecondFactorVerifier
         if (!isCorrect)
         {
             await WriteFailureAsync(user, operation, "WrongCode");
+            return null;
+        }
+
+        // Last, so a mistyped code does not send the user back to Google.
+        if (!await _firstFactorVerifier.TryUseAsync(user, firstFactor))
+        {
+            await WriteFailureAsync(user, operation, "UsedGoogleConfirmation");
             return null;
         }
 

@@ -365,6 +365,25 @@ namespace ExcursionSaaS.Infrastructure.Migrations
                     b.ToTable("PendingUserRegistration", (string)null);
                 });
 
+            modelBuilder.Entity("ExcursionSaaS.Domain.Entities.UsedGoogleTicket", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("Id"), "ascii");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.ToTable("UsedGoogleTicket", (string)null);
+                });
+
             modelBuilder.Entity("ExcursionSaaS.Domain.Entities.User", b =>
                 {
                     b.Property<int>("Id")
@@ -381,6 +400,16 @@ namespace ExcursionSaaS.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("varchar(100)");
 
+                    b.Property<DateTime?>("GoogleConnectedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("GoogleSubject")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)")
+                        .UseCollation("ascii_bin");
+
+                    MySqlPropertyBuilderExtensions.HasCharSet(b.Property<string>("GoogleSubject"), "ascii");
+
                     b.Property<DateTime?>("MfaEnabledAt")
                         .HasColumnType("datetime(6)");
 
@@ -390,7 +419,6 @@ namespace ExcursionSaaS.Infrastructure.Migrations
                         .HasColumnType("varchar(100)");
 
                     b.Property<string>("PasswordHash")
-                        .IsRequired()
                         .HasMaxLength(255)
                         .HasColumnType("varchar(255)");
 
@@ -425,10 +453,16 @@ namespace ExcursionSaaS.Infrastructure.Migrations
                     b.HasIndex("Email")
                         .IsUnique();
 
+                    b.HasIndex("GoogleSubject")
+                        .IsUnique();
+
                     b.HasIndex("Username")
                         .IsUnique();
 
-                    b.ToTable("User", (string)null);
+                    b.ToTable("User", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_User_HasSignInMethod", "`PasswordHash` IS NOT NULL OR `GoogleSubject` IS NOT NULL");
+                        });
                 });
 
             modelBuilder.Entity("ExcursionSaaS.Domain.Entities.UserCode", b =>
@@ -510,6 +544,22 @@ namespace ExcursionSaaS.Infrastructure.Migrations
                     b.HasKey("UserId");
 
                     b.ToTable("UserMfa", (string)null);
+                });
+
+            modelBuilder.Entity("ExcursionSaaS.Domain.Entities.UserPasswordAttempt", b =>
+                {
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("FailedAttempts")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("LastAttemptAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("UserPasswordAttempt", (string)null);
                 });
 
             modelBuilder.Entity("ExcursionSaaS.Domain.Entities.Event", b =>
@@ -607,6 +657,17 @@ namespace ExcursionSaaS.Infrastructure.Migrations
                     b.HasOne("ExcursionSaaS.Domain.Entities.User", "User")
                         .WithOne()
                         .HasForeignKey("ExcursionSaaS.Domain.Entities.UserMfa", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("ExcursionSaaS.Domain.Entities.UserPasswordAttempt", b =>
+                {
+                    b.HasOne("ExcursionSaaS.Domain.Entities.User", "User")
+                        .WithOne()
+                        .HasForeignKey("ExcursionSaaS.Domain.Entities.UserPasswordAttempt", "UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 

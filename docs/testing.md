@@ -50,7 +50,7 @@ npm --prefix frontend test
 | Suite | Covers |
 | --- | --- |
 | `backend/tests/.../Unit` | Business rules, permissions, tokens, hashing, logo checks |
-| `backend/tests/.../Integration` | The real HTTP API with MySQL: cookies, authorization, queries, audit log, limits, two-factor authentication, seeding, the role migration |
+| `backend/tests/.../Integration` | The real HTTP API with MySQL: cookies, authorization, queries, audit log, limits, two-factor authentication, Google sign-in, seeding, the role and Google migrations |
 | `frontend/src/**/*.test.ts(x)` | Hooks, API client, route guards, forms and main pages |
 
 ### Integration tests
@@ -68,6 +68,9 @@ interrupted run can leave its database behind, which is safe to delete.
 
 Emails are captured in memory and never sent.
 
+Tests never call Google. `FakeGoogle` replaces the HTTP connection to it and signs tokens with its own key, so the real
+validation runs. It is part of the test project, and no setting of the API can switch to another provider.
+
 ### Continuous integration
 
 `.github/workflows/ci.yml` runs on pull requests to `development` and `master`, and after each merge. The
@@ -76,5 +79,5 @@ Emails are captured in memory and never sent.
 
 ### Not covered
 
-Sending through a real SMTP server, the Docker and replication scripts, the appearance of pages, and
+Signing in with the real Google, sending through a real SMTP server, the Docker and replication scripts, the appearance of pages, and
 full browser flows from the frontend to the API.

@@ -2,6 +2,7 @@ using ExcursionSaaS.API.Extensions;
 using ExcursionSaaS.Application.DTOs.MfaDTOs;
 using ExcursionSaaS.Application.Exceptions;
 using ExcursionSaaS.Application.Interfaces.Authentication;
+using ExcursionSaaS.Application.Interfaces.Security;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -40,10 +41,10 @@ namespace ExcursionSaaS.API.Controllers
         public Task<IActionResult> SendSetupCode() => RunAsync(userId => _mfaService.SendSetupCodeAsync(userId));
 
         [HttpPost("setup")]
-        public Task<IActionResult> StartSetup(MfaConfirmationDTO dto) => RunAsync(userId => _mfaService.StartSetupAsync(userId, dto));
+        public Task<IActionResult> StartSetup(MfaConfirmationDTO dto) => RunAsync(userId => _mfaService.StartSetupAsync(userId, ReadConfirmation(dto)));
 
         [HttpPost("replace")]
-        public Task<IActionResult> StartReplacement(MfaConfirmationDTO dto) => RunAsync(userId => _mfaService.StartReplacementAsync(userId, dto));
+        public Task<IActionResult> StartReplacement(MfaConfirmationDTO dto) => RunAsync(userId => _mfaService.StartReplacementAsync(userId, ReadConfirmation(dto)));
 
         [HttpPost("confirm")]
         public Task<IActionResult> Confirm(MfaCodeDTO dto) => RunAsync(async userId =>
@@ -54,13 +55,16 @@ namespace ExcursionSaaS.API.Controllers
         });
 
         [HttpPost("recovery-codes")]
-        public Task<IActionResult> CreateRecoveryCodes(MfaConfirmationDTO dto) => RunAsync(userId => _mfaService.CreateRecoveryCodesAsync(userId, dto));
+        public Task<IActionResult> CreateRecoveryCodes(MfaConfirmationDTO dto) => RunAsync(userId => _mfaService.CreateRecoveryCodesAsync(userId, ReadConfirmation(dto)));
 
         [HttpPost("disable")]
-        public Task<IActionResult> Disable(MfaConfirmationDTO dto) => RunAsync(userId => _mfaService.DisableAsync(userId, dto));
+        public Task<IActionResult> Disable(MfaConfirmationDTO dto) => RunAsync(userId => _mfaService.DisableAsync(userId, ReadConfirmation(dto)));
         #endregion
 
         #region Helpers
+        private IdentityConfirmation ReadConfirmation(MfaConfirmationDTO dto) =>
+            new(dto.Password, dto.Code, Request.Cookies[AuthCookies.GoogleProof]);
+
         private async Task<IActionResult> RunAsync<T>(Func<int, Task<T>> action)
         {
             try

@@ -5,13 +5,14 @@ import { getErrorMessage } from '../../lib/http';
 
 type Props = {
   isDark: boolean;
-  /** Returns to the password, with the reason or an empty text. */
+  /** Returns to the first step, with the reason or an empty text. */
   onBack: (message: string) => void;
   onSignedIn: (user: SignedInUser) => void;
+  backLabel?: string;
 };
 
 /** The second step of a login: a code from the authenticator app, or a recovery code. */
-export default function MfaLoginForm({ isDark, onBack, onSignedIn }: Props) {
+export default function MfaLoginForm({ isDark, onBack, onSignedIn, backLabel = 'Back to login' }: Props) {
   const [useRecoveryCode, setUseRecoveryCode] = useState(false);
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
@@ -74,7 +75,7 @@ export default function MfaLoginForm({ isDark, onBack, onSignedIn }: Props) {
 
       <div className="mt-4 space-y-2 text-center text-xs">
         <p><button type="button" onClick={switchMethod} className={linkClasses}>{useRecoveryCode ? 'Use the authenticator app' : 'Use a recovery code'}</button></p>
-        <p><button type="button" onClick={() => onBack('')} className={linkClasses}>Back to login</button></p>
+        <p><button type="button" onClick={() => onBack('')} className={linkClasses}>{backLabel}</button></p>
       </div>
     </div>
   );

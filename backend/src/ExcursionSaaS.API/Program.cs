@@ -188,6 +188,8 @@ var app = builder.Build();
 
 // Stops the start without a valid Mfa:EncryptionKey. Migrations only build the application, so they do not need the key.
 _ = app.Services.GetRequiredService<ISecretProtector>();
+// The same for a partial Google configuration.
+_ = app.Services.GetRequiredService<IGoogleIdentityProvider>();
 
 if (forwardedHeadersEnabled)
     app.UseForwardedHeaders();

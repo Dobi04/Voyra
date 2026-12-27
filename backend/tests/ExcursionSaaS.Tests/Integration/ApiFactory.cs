@@ -3,6 +3,7 @@ using ExcursionSaaS.Application.Interfaces.Security;
 using ExcursionSaaS.Domain.Entities;
 using ExcursionSaaS.Domain.Enums.Users;
 using ExcursionSaaS.Infrastructure.Persistence;
+using ExcursionSaaS.Infrastructure.Security;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -94,6 +95,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     private readonly string _uploads = Directory.CreateTempSubdirectory("voyra-tests-").FullName;
 
     public FakeEmailSender Email { get; } = new();
+    public FakeGoogle Google { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -108,9 +110,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Jwt:ExpirationMinutes", "10");
         builder.UseSetting("Mfa:EncryptionKey", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
         builder.UseSetting("Uploads:Path", _uploads);
+        builder.UseSetting("Google:ClientId", FakeGoogle.ClientId);
+        builder.UseSetting("Google:ClientSecret", FakeGoogle.ClientSecret);
+        builder.UseSetting("Google:RedirectUri", FakeGoogle.RedirectUri);
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<IEmailSender>(Email);
+            services.AddSingleton(new GoogleBackchannel(Google));
             services.AddSingleton<IStartupFilter, ClientIpFilter>();
         });
     }
@@ -138,7 +144,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     /// <summary>Each client gets its own IP address, and so its own rate limit.</summary>
     public HttpClient CreateApiClient()
     {
-        var client = CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        var client = CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
         var number = Interlocked.Increment(ref _counter);
         client.DefaultRequestHeaders.Add(ClientIpHeader, $"10.0.{number / 256}.{number % 256}");
         return client;

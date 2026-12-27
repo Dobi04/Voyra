@@ -115,6 +115,7 @@ public class MfaSecurityTests
         var token = service.Generate(Ana);
 
         Assert.Equal(new MfaTokenClaims(7, 3), service.Read(token));
+        Assert.Equal(new MfaTokenClaims(7, 3, true, "google-id"), service.Read(service.Generate(Ana, isGoogle: true, googleSubjectToConnect: "google-id")));
         Assert.InRange(new JwtSecurityTokenHandler().ReadJwtToken(token).ValidTo, DateTime.UtcNow.AddMinutes(4), DateTime.UtcNow.AddMinutes(5));
         Assert.Null(service.Read(new JwtTokenGenerator(configuration).GenerateToken(Ana)));
         Assert.Null(service.Read(token + "x"));
@@ -168,7 +169,7 @@ public class MfaSecurityTests
         var serialize = typeof(AuditSaveChangesInterceptor).GetMethod("SerializeValues", BindingFlags.NonPublic | BindingFlags.Static)!;
         object[] entities =
         [
-            new User { Id = 1, PasswordHash = "secret-value" },
+            new User { Id = 1, PasswordHash = "secret-value", GoogleSubject = "secret-value" },
             new UserMfa { UserId = 1, Secret = [1, 2, 3], PendingSecret = [1, 2, 3] },
             new MfaRecoveryCode { Id = 1, UserId = 1, CodeHash = "secret-value" },
             new UserCode { Id = 1, UserId = 1, CodeHash = "secret-value" },

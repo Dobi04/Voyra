@@ -131,6 +131,24 @@ public class AuthServiceTests
         await _audit.Received(1).AddAsync(Arg.Is<AuditLog>(a => a.Action == AuditAction.LoginFailed));
     }
 
+    /// <summary>The text of the dummy hash is in the public repository, so it must never work as a password.</summary>
+    [Theory]
+    [InlineData("dummy-password-for-timing")]
+    [InlineData("password1")]
+    public async Task An_account_without_a_password_is_refused_like_a_wrong_password(string password)
+    {
+        AddUser().PasswordHash = null;
+        _hasher.Verify("dummy-password-for-timing", Arg.Any<string>()).Returns(true);
+
+        var error = await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => _service.LoginAsync(new LogInDTO { Username = "ana", Password = password }));
+
+        Assert.Equal("Wrong username or password", error.Message);
+        _hasher.Received(1).Verify(password, Arg.Is<string>(hash => hash.StartsWith("$2")));
+        _tokens.DidNotReceiveWithAnyArgs().GenerateToken(default!);
+        await _audit.Received(1).AddAsync(Arg.Is<AuditLog>(a => a.Action == AuditAction.LoginFailed));
+    }
+
     [Fact]
     public async Task Login_rejects_unverified_email()
     {

@@ -1,3 +1,4 @@
+using ExcursionSaaS.Domain.Entities;
 using ExcursionSaaS.Domain.Enums.Organisations;
 using ExcursionSaaS.Domain.Enums.Users;
 using Microsoft.EntityFrameworkCore;
@@ -56,6 +57,10 @@ public class OrganisationApiTests(ApiFactory api)
         await AssertStatus(HttpStatusCode.Unauthorized, visitor.PutAsJsonAsync($"/api/Organisation/{id}", Body(NewName())));
         await AssertStatus(HttpStatusCode.Unauthorized, visitor.DeleteAsync($"/api/Organisation/{id}"));
         await AssertStatus(HttpStatusCode.Unauthorized, visitor.PostAsync($"/api/Organisation/{id}/join", null));
+        await AssertStatus(HttpStatusCode.Unauthorized, visitor.DeleteAsync($"/api/Organisation/{id}/leave"));
+        await AssertStatus(HttpStatusCode.Unauthorized, visitor.DeleteAsync($"/api/Organisation/{id}/members/1"));
+        await AssertStatus(HttpStatusCode.Unauthorized, visitor.GetAsync($"/api/Organisation/{id}/members"));
+        await AssertStatus(HttpStatusCode.Unauthorized, visitor.GetAsync("/api/Organisation/999999999/members"));
     }
 
     [MySqlFact]
@@ -96,6 +101,131 @@ public class OrganisationApiTests(ApiFactory api)
         await AssertStatus(HttpStatusCode.BadRequest, owner.PutAsJsonAsync($"/api/Organisation/{id}", Body(NewName(), plan: "Paid")));
         await AssertStatus(HttpStatusCode.NoContent, admin.DeleteAsync($"/api/Organisation/{id}"));
         await AssertStatus(HttpStatusCode.NotFound, owner.GetAsync($"/api/Organisation/{id}"));
+    }
+
+    [MySqlTheory]
+    [InlineData("stranger")]
+    [InlineData("member")]
+    [InlineData("other owner")]
+    public async Task Management_is_refused_and_changes_nothing(string who)
+    {
+        var (owner, ownerUser) = await api.SignInAsync(Roles.User);
+        var (target, targetUser) = await api.SignInAsync(Roles.User);
+        var (requester, requesterUser) = await api.SignInAsync(Roles.User);
+        var name = NewName();
+        var id = await Create(owner, Body(name));
+        await AssertStatus(HttpStatusCode.OK, target.PostAsync($"/api/Organisation/{id}/join", null));
+        if (who == "member") await AssertStatus(HttpStatusCode.OK, requester.PostAsync($"/api/Organisation/{id}/join", null));
+        if (who == "other owner") await Create(requester, Body(NewName()));
+
+        await AssertStatus(HttpStatusCode.Forbidden, requester.PutAsJsonAsync($"/api/Organisation/{id}", Body(NewName())));
+        await AssertStatus(HttpStatusCode.Forbidden, requester.DeleteAsync($"/api/Organisation/{id}/members/{targetUser.Id}"));
+        await AssertStatus(HttpStatusCode.Forbidden, requester.PostAsync($"/api/Organisation/{id}/promote/{targetUser.Id}", null));
+        await AssertStatus(HttpStatusCode.Forbidden, requester.PostAsync($"/api/Organisation/{id}/promote/{requesterUser.Id}", null));
+        await AssertStatus(HttpStatusCode.Forbidden, requester.DeleteAsync($"/api/Organisation/{id}"));
+        if (who != "member") await AssertStatus(HttpStatusCode.NotFound, requester.DeleteAsync($"/api/Organisation/{id}/leave"));
+
+        await api.WithDbAsync(async db =>
+        {
+            var organisation = await db.Organisations.Include(o => o.Members).SingleAsync(o => o.Id == id);
+            Assert.Equal((name, ownerUser.Id), (organisation.OrganisationName, organisation.OwnerId));
+            Assert.Contains(organisation.Members, m => m.MemberId == targetUser.Id && m.Role == OrganisationMemberRole.Participant);
+        });
+    }
+
+    [MySqlFact]
+    public async Task Members_see_the_member_list_without_personal_data()
+    {
+        var (owner, ownerUser) = await api.SignInAsync(Roles.User);
+        var (member, memberUser) = await api.SignInAsync(Roles.User);
+        var id = await Create(owner, Body(NewName()));
+        await AssertStatus(HttpStatusCode.OK, member.PostAsync($"/api/Organisation/{id}/join", null));
+
+        foreach (var client in new[] { owner, member })
+        {
+            var page = await client.GetFromJsonAsync<JsonElement>($"/api/Organisation/{id}/members");
+            var items = page.GetProperty("items").EnumerateArray().ToList();
+
+            Assert.Equal(2, page.GetProperty("totalCount").GetInt32());
+            Assert.Equal([(ownerUser.Id, ownerUser.Username, "Owner"), (memberUser.Id, memberUser.Username, "Participant")],
+                items.Select(m => (m.GetProperty("memberId").GetInt32(), m.GetProperty("username").GetString()!, m.GetProperty("role").GetString()!)));
+            // The exact set of fields, so a new one with personal data fails here.
+            Assert.All(items, m => Assert.Equal(["joinedAt", "memberId", "role", "username"],
+                m.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal)));
+            Assert.DoesNotContain("@example.test", page.GetRawText());
+            Assert.All(items, m => Assert.EndsWith("Z", m.GetProperty("joinedAt").GetString()));
+        }
+
+        var details = await member.GetFromJsonAsync<JsonElement>($"/api/Organisation/{id}");
+        Assert.Equal("Participant", details.GetProperty("myRole").GetString());
+        Assert.EndsWith("Z", details.GetProperty("createdAt").GetString());
+    }
+
+    [MySqlFact]
+    public async Task Deleting_removes_what_the_page_warns_about()
+    {
+        var (owner, ownerUser) = await api.SignInAsync(Roles.User);
+        var id = await Create(owner, Body(NewName()));
+        await api.WithDbAsync(async db =>
+        {
+            db.Events.Add(new Event { Name = "Trip", OwnerId = ownerUser.Id, OrganisationId = id, StartDate = DateTime.UtcNow, EndDate = DateTime.UtcNow });
+            db.Notifications.Add(new Notification { RecipientId = ownerUser.Id, OrganisationId = id, Message = "Hello" });
+            await db.SaveChangesAsync();
+        });
+
+        await AssertStatus(HttpStatusCode.NoContent, owner.DeleteAsync($"/api/Organisation/{id}"));
+
+        await api.WithDbAsync(async db =>
+        {
+            Assert.False(await db.OrganisationMembers.AnyAsync(m => m.OrganisationId == id));
+            Assert.False(await db.Events.AnyAsync(e => e.OrganisationId == id));
+            Assert.False(await db.Notifications.AnyAsync(n => n.OrganisationId == id));
+        });
+    }
+
+    [MySqlFact]
+    public async Task Member_list_is_paged_with_the_owner_first_even_after_a_transfer()
+    {
+        var (owner, ownerUser) = await api.SignInAsync(Roles.User);
+        var (first, _) = await api.SignInAsync(Roles.User);
+        var (last, lastUser) = await api.SignInAsync(Roles.User);
+        var id = await Create(owner, Body(NewName()));
+        await first.PostAsync($"/api/Organisation/{id}/join", null);
+        await last.PostAsync($"/api/Organisation/{id}/join", null);
+        await AssertStatus(HttpStatusCode.OK, owner.PostAsync($"/api/Organisation/{id}/promote/{lastUser.Id}", null));
+
+        var pages = new List<JsonElement>();
+        for (var page = 1; page <= 2; page++)
+            pages.Add(await last.GetFromJsonAsync<JsonElement>($"/api/Organisation/{id}/members?page={page}&pageSize=2"));
+
+        Assert.All(pages, p => Assert.Equal((3, 2), (p.GetProperty("totalCount").GetInt32(), p.GetProperty("totalPages").GetInt32())));
+        var ids = pages.SelectMany(p => p.GetProperty("items").EnumerateArray()).Select(m => m.GetProperty("memberId").GetInt32()).ToList();
+        Assert.Equal(3, ids.Distinct().Count());
+        Assert.Equal([lastUser.Id, ownerUser.Id], ids.Take(2));
+    }
+
+    [MySqlFact]
+    public async Task Member_list_is_refused_to_everyone_who_is_not_a_member()
+    {
+        var (owner, _) = await api.SignInAsync(Roles.User);
+        var (stranger, _) = await api.SignInAsync(Roles.User);
+        var (otherOwner, _) = await api.SignInAsync(Roles.User);
+        var (admin, _) = await api.SignInAsync(Roles.Admin);
+        await Create(otherOwner, Body(NewName()));
+        var publicId = await Create(owner, Body(NewName()));
+        var privateId = await Create(owner, Body(NewName(), visibility: "Private"));
+
+        foreach (var client in new[] { stranger, otherOwner, admin })
+        {
+            await AssertStatus(HttpStatusCode.Forbidden, client.GetAsync($"/api/Organisation/{publicId}/members"));
+
+            var hidden = await client.GetAsync($"/api/Organisation/{privateId}/members");
+            var missing = await client.GetAsync("/api/Organisation/999999999/members");
+            Assert.Equal((HttpStatusCode.NotFound, HttpStatusCode.NotFound), (hidden.StatusCode, missing.StatusCode));
+            Assert.Equal(await missing.Content.ReadAsStringAsync(), await hidden.Content.ReadAsStringAsync());
+            await AssertStatus(HttpStatusCode.NotFound, client.GetAsync($"/api/Organisation/{privateId}"));
+        }
+        await AssertStatus(HttpStatusCode.OK, owner.GetAsync($"/api/Organisation/{privateId}/members"));
     }
 
     [MySqlFact]

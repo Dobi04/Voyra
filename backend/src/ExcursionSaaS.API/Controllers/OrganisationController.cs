@@ -1,4 +1,5 @@
-﻿using ExcursionSaaS.Application.DTOs.OrganisationDTOs;
+﻿using ExcursionSaaS.Application;
+using ExcursionSaaS.Application.DTOs.OrganisationDTOs;
 using ExcursionSaaS.API.Extensions;
 using ExcursionSaaS.Application.Interfaces.Organisations;
 using ExcursionSaaS.Domain.Enums.Users;
@@ -52,6 +53,28 @@ namespace ExcursionSaaS.API.Controllers
             {
                 var organisation = await _organisationService.GetOrganisationByIdAsync(id, GetOptionalUserId());
                 return Ok(organisation);
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Conflict(new { message = ex.Message });
+            }
+        }
+
+        [HttpGet("{id:int}/members")]
+        [Authorize]
+        public async Task<IActionResult> GetMembers(int id, int page = 1, int pageSize = PaginationConstants.DefaultPageSize)
+        {
+            try
+            {
+                return Ok(await _organisationService.GetMembersAsync(id, GetUserId(), page, pageSize));
             }
             catch (KeyNotFoundException ex)
             {

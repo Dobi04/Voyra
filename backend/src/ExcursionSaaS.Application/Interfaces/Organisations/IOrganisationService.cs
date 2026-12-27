@@ -10,6 +10,7 @@ public interface IOrganisationService
     Task<List<OrganisationSummaryDTO>> GetTopOrganisationsAsync(double? latitude, double? longitude, int count = 10);
     Task<PagedResponseDTO<OrganisationSummaryDTO>> GetOrganisationsAsync(OrganisationFilterDTO filter);
     Task<OrganisationDetailsDTO> GetOrganisationByIdAsync(int organisationId, int requesterId);
+    Task<PagedResponseDTO<OrganisationMemberDTO>> GetMembersAsync(int organisationId, int requesterId, int page, int pageSize);
     Task<List<JoinedOrganisationDTO>> GetJoinedOrganisationsAsync(int requesterId);
     Task<List<OrganisationSummaryDTO>> GetOwnedOrganisationsAsync(int requesterId);
     #endregion

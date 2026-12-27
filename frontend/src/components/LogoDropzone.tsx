@@ -3,13 +3,15 @@ import { useEffect, useRef, useState } from 'react';
 type Props = {
   isDark: boolean;
   file: File | null;
+  /** The logo that is already saved, shown until a new file is chosen. */
+  currentUrl?: string;
   onChange: (file: File | null) => void;
 };
 
 const allowedTypes = ['image/png', 'image/jpeg', 'image/webp'];
 const maxSizeBytes = 2 * 1024 * 1024;
 
-export default function LogoDropzone({ isDark, file, onChange }: Props) {
+export default function LogoDropzone({ isDark, file, currentUrl, onChange }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -40,6 +42,7 @@ export default function LogoDropzone({ isDark, file, onChange }: Props) {
     onChange(selected);
   };
 
+  const shownUrl = previewUrl ?? (file ? null : currentUrl);
   const openPicker = () => inputRef.current?.click();
 
   const handleDrop = (event: React.DragEvent<HTMLDivElement>) => {
@@ -68,6 +71,7 @@ export default function LogoDropzone({ isDark, file, onChange }: Props) {
         tabIndex={0}
         onClick={openPicker}
         onKeyDown={(event) => {
+          if (event.target !== event.currentTarget) return; // The Remove button inside handles its own keys.
           if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
             openPicker();
@@ -82,10 +86,10 @@ export default function LogoDropzone({ isDark, file, onChange }: Props) {
         onDrop={handleDrop}
         className={`flex cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed p-5 text-center transition ${zoneClasses}`}
       >
-        {previewUrl ? (
+        {shownUrl ? (
           <>
-            <img src={previewUrl} alt="Logo preview" className="h-20 w-20 rounded-2xl object-cover" />
-            <p className={`max-w-full truncate text-sm ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>{file?.name}</p>
+            <img src={shownUrl} alt="Logo preview" className="h-20 w-20 rounded-2xl object-cover" />
+            <p className={`max-w-full truncate text-sm ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>{file?.name ?? 'Drop a new image here or click to replace it.'}</p>
             <button type="button" onClick={handleRemove} className="rounded-2xl border border-rose-300 px-3 py-2 text-xs font-semibold text-rose-500 hover:bg-rose-500/10">Remove</button>
           </>
         ) : (

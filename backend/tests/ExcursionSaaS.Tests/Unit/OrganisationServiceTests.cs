@@ -157,6 +157,66 @@ public class OrganisationServiceTests
         Assert.True((await _service.GetOrganisationByIdAsync(OrganisationId, MemberId)).IsMember);
     }
 
+    [Theory]
+    [InlineData(OwnerId, "Owner")]
+    [InlineData(MemberId, "Participant")]
+    [InlineData(StrangerId, null)]
+    public async Task Details_say_the_role_of_the_requester(int requesterId, string? expected)
+    {
+        AddOrganisation();
+
+        var details = await _service.GetOrganisationByIdAsync(OrganisationId, requesterId);
+
+        Assert.Equal((expected, expected != null), (details.MyRole, details.IsMember));
+    }
+
+    private void AllowAccess(int userId, bool hasMembership, OrganisationVisibility visibility = OrganisationVisibility.Public,
+        OrganisationStatus status = OrganisationStatus.Active)
+        => _organisations.GetAccessAsync(OrganisationId, userId).Returns(new OrganisationAccessProjectionDTO
+        {
+            OwnerId = OwnerId, HasMembership = hasMembership, Visibility = visibility, Status = status
+        });
+
+    [Fact]
+    public async Task Member_list_is_refused_to_strangers()
+    {
+        AllowAccess(StrangerId, hasMembership: false);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => _service.GetMembersAsync(OrganisationId, StrangerId, 1, 10));
+
+        AllowAccess(StrangerId, hasMembership: false, OrganisationVisibility.Private);
+        var hidden = await Assert.ThrowsAsync<KeyNotFoundException>(() => _service.GetMembersAsync(OrganisationId, StrangerId, 1, 10));
+        var missing = await Assert.ThrowsAsync<KeyNotFoundException>(() => _service.GetMembersAsync(999, StrangerId, 1, 10));
+        Assert.Equal(missing.Message, hidden.Message);
+
+        await _organisations.DidNotReceiveWithAnyArgs().GetMembersAsync(default, default, default);
+    }
+
+    [Fact]
+    public async Task Member_list_of_an_inactive_organisation_is_only_for_the_owner()
+    {
+        AllowAccess(MemberId, hasMembership: true, status: OrganisationStatus.Canceled);
+        AllowAccess(OwnerId, hasMembership: true, status: OrganisationStatus.Canceled);
+        _organisations.GetMembersAsync(OrganisationId, 1, 10).Returns((new List<OrganisationMemberDTO>(), 0));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.GetMembersAsync(OrganisationId, MemberId, 1, 10));
+        Assert.Equal(0, (await _service.GetMembersAsync(OrganisationId, OwnerId, 1, 10)).TotalPages);
+    }
+
+    [Theory]
+    [InlineData(0, 0, 1, 10)]
+    [InlineData(-5, 500, 1, 100)]
+    [InlineData(3, 7, 3, 7)]
+    public async Task Member_list_clamps_paging(int page, int size, int expectedPage, int expectedSize)
+    {
+        AllowAccess(MemberId, hasMembership: true);
+        _organisations.GetMembersAsync(OrganisationId, expectedPage, expectedSize).Returns((new List<OrganisationMemberDTO>(), 101));
+
+        var result = await _service.GetMembersAsync(OrganisationId, MemberId, page, size);
+
+        Assert.Equal((expectedPage, expectedSize, 101), (result.Page, result.PageSize, result.TotalCount));
+        Assert.Equal((int)Math.Ceiling(101d / expectedSize), result.TotalPages);
+    }
+
     [Fact]
     public async Task Inactive_organisation_is_visible_only_to_its_owner()
     {

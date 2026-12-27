@@ -1,6 +1,7 @@
 # Organisations
 
-Code: `OrganisationController`, `OrganisationService`, `OrganisationRepository`.
+Code: `OrganisationController`, `OrganisationService`, `OrganisationRepository`, and `OrganisationDetailsPage` with
+`features/organisations` in the frontend.
 
 ## Two kinds of role
 
@@ -20,10 +21,40 @@ email, so creating does not check it again.
 | See a public, active organisation | Yes | Yes | Yes | Yes |
 | See a private organisation | Yes | Members only | Yes | No (404) |
 | See an inactive organisation | Yes | No (409) | No (409) | Private: 404, public: 409 |
+| See the list of members | Yes | Members only | Yes | Public: 403, private: 404 |
 | Edit, delete, remove members, transfer | Yes | Yes | No (403) | No (403) |
 | Leave | No (409) | If a member | Yes | No (404) |
 
-A hidden private organisation returns 404, so its existence is not revealed.
+Opening a hidden private organisation or its list of members returns 404, as if it did not exist.
+
+Admins have no special access to what belongs to other people: they see a private organisation and the list of
+members only as members. The API lets them edit and delete any organisation, but the page offers them nothing extra.
+
+## The page
+
+`/organisations/:id` is the only page of an organisation. The old `/organisations/:id/workspace` redirects to it.
+`myRole` in the response of `GET /api/Organisation/{id}` says what to show. It is `null` for people who are not members.
+
+| Part | Visitor or not a member | Member | Owner |
+| --- | --- | --- | --- |
+| Header with the number of members | With "Log in to join" or "Join" | Yes | With "Edit organisation" |
+| Description, plan, owner | Yes | Yes | Yes |
+| Members | No | Yes | With "Remove" |
+| Bottom of the page | Nothing | Leave | Transfer, delete, and why the owner cannot leave |
+
+- `features/organisations/permissions.ts` is the only place in the frontend that maps a role to actions. Add a new
+  role there. It only affects the display: the API decides.
+- Each part is its own component, so a new one, such as a subscription, is added to `OrganisationDetailsPage`.
+- `OrganisationForm` is shared by creating and editing. It keeps the location, which it does not show, because `PUT`
+  replaces every field.
+- Removing, leaving, transferring and deleting ask first. Deleting also asks for the name of the organisation. That
+  is only a check in the browser.
+
+## Members
+
+`GET /api/Organisation/{id}/members?page=1&pageSize=10` returns the owner first, then the others by the date they
+joined. A page has up to 100 members. Each one has `memberId` (the user's id, used for removing and transferring),
+`username`, `role` and `joinedAt`. **Never add the email, name or surname:** every member can read this list.
 
 ## Rules
 
@@ -32,7 +63,8 @@ A hidden private organisation returns 404, so its existence is not revealed.
   `OrganisationService.MaxOwnedOrganisations`. Admins have no limit. Accounts that own more keep them.
 - **Plans:** `Paid` needs a monthly or yearly price above zero. `Free` must not have prices.
 - **Joining:** only public, active organisations. A free plan gives the payment status `Free`, and a
-  paid one gives `PendingPayment`. Payments are not implemented, so that status never changes.
+  paid one gives `PendingPayment`. Payments are not implemented, so that status never changes, not even when the
+  owner switches the organisation to `Free`.
 - **Transferring:** the new owner must already be a member. The limit does not apply, so a transfer can put someone
   above it. The previous owner becomes a `Participant`.
 - **Deleting:** removes the row with its memberships, events and notifications.

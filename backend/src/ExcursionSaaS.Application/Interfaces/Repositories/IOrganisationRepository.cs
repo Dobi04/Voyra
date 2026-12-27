@@ -7,6 +7,8 @@ public interface IOrganisationRepository
 {
     #region Query Methods
     Task<Organisation?> GetOrganisationByIdAsync(int organisationId);
+    Task<OrganisationAccessProjectionDTO?> GetAccessAsync(int organisationId, int userId);
+    Task<(List<OrganisationMemberDTO> Items, int TotalCount)> GetMembersAsync(int organisationId, int page, int pageSize);
     Task<List<OrganisationSummaryProjectionDTO>> GetTopByPopularityAsync(int count);
     Task<List<OrganisationSummaryProjectionDTO>> GetPublicActiveByCordinatesAsync(double latitude, double longitude, int count);
     Task<List<JoinedOrganisationProjectionDTO>> GetMembershipsByUserAsync(int memberId);

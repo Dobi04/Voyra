@@ -23,6 +23,8 @@ public class AuthService : IAuthServices
     private const int VerificationCodeResendIntervalSeconds = 60;
     private const int MaxVerificationCodeResends = 5;
 
+    public const string UsernameTakenMessage = "This username is already in use.";
+
     private readonly IUserRepository _userRepository;
     private readonly IJwtTokenGenerator _jwtTokenGenerator;
     private readonly IPasswordHasher _passwordHasher;
@@ -136,12 +138,11 @@ public class AuthService : IAuthServices
 
         var existingUsername = await _userRepository.FindByUsernameAsync(dto.Username);
         var existingEmail = await _userRepository.FindByEmailAsync(dto.Email);
-        if (existingUsername != null || existingEmail != null)
-            return new MessageResponseDTO
-            {
-                Message = "Registration successful. Please check your email for the verification code."
-            };
+        if (existingUsername != null)
+            throw new InvalidOperationException(UsernameTakenMessage);
 
+        // An email in use is not reported. The registration is stored anyway, because it reserves the username: a username
+        // that stayed free would show that the email has an account. Only the email with the code is not sent.
         var pendingUsername = await _userRepository.FindPendingByUsernameAsync(dto.Username);
         var pendingEmail = await _userRepository.FindPendingByEmailAsync(dto.Email);
 
@@ -177,8 +178,9 @@ public class AuthService : IAuthServices
         await _userRepository.SaveChangesAsync();
 
         // Sent after the response: waiting for the mail server, or its error, would reveal that the account is new.
-        _emailQueue.Enqueue(new QueuedEmail(pendingRegistration.Email, VerificationEmail.Subject,
-            VerificationEmail.BuildHtml(pendingRegistration.Name, code, VerificationCodeValidityMinutes)));
+        if (existingEmail == null)
+            _emailQueue.Enqueue(new QueuedEmail(pendingRegistration.Email, VerificationEmail.Subject,
+                VerificationEmail.BuildHtml(pendingRegistration.Name, code, VerificationCodeValidityMinutes)));
 
         return new MessageResponseDTO
         {
@@ -213,8 +215,10 @@ public class AuthService : IAuthServices
 
         await _userRepository.SaveChangesAsync();
 
-        _emailQueue.Enqueue(new QueuedEmail(pendingRegistration.Email, VerificationEmail.Subject,
-            VerificationEmail.BuildHtml(pendingRegistration.Name, code, VerificationCodeValidityMinutes, isResend: true)));
+        // The registration of an email that already has an account only reserves the username.
+        if (await _userRepository.FindByEmailAsync(pendingRegistration.Email) == null)
+            _emailQueue.Enqueue(new QueuedEmail(pendingRegistration.Email, VerificationEmail.Subject,
+                VerificationEmail.BuildHtml(pendingRegistration.Name, code, VerificationCodeValidityMinutes, isResend: true)));
 
         return new MessageResponseDTO { Message = "A new code has been sent." };
     }
@@ -240,6 +244,10 @@ public class AuthService : IAuthServices
 
         if (pendingRegistration.VerificationCodeExpiry < DateTime.UtcNow)
             throw new InvalidOperationException("Verification code has expired please request a new one");
+
+        // Nobody received this code, so it was guessed.
+        if (await _userRepository.FindByEmailAsync(pendingRegistration.Email) != null)
+            throw new InvalidOperationException("Invalid email or verification code");
 
         var user = new User
         {

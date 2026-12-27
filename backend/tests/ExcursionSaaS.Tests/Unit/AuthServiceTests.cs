@@ -165,17 +165,46 @@ public class AuthServiceTests
     }
 
     [Fact]
-    public async Task Register_gives_the_same_answer_for_an_existing_account()
+    public async Task Register_says_that_a_username_is_already_in_use()
+    {
+        AddUser();
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => _service.RegisterAsync(Registration()));
+
+        Assert.Equal("This username is already in use.", error.Message);
+        ShouldNotSendEmail();
+    }
+
+    [Fact]
+    public async Task Register_gives_the_same_answer_for_an_existing_email()
     {
         var fresh = await _service.RegisterAsync(Registration());
         _emails.ClearReceivedCalls();
         _hasher.ClearReceivedCalls();
-        AddUser();
+        _users.FindByEmailAsync(Email).Returns(new User { Id = 8, Username = "someone", Email = Email });
 
         var existing = await _service.RegisterAsync(Registration());
 
         Assert.Equal(fresh.Message, existing.Message);
         _hasher.Received(1).Hash("password1"); // The slow part runs here too, so the response time is similar.
+        await _users.ReceivedWithAnyArgs(2).AddPendingAsync(default!); // The username is reserved in both cases.
+        ShouldNotSendEmail();
+    }
+
+    [Fact]
+    public async Task A_registration_that_only_reserves_a_username_sends_no_code_and_accepts_none()
+    {
+        AddPending();
+        _users.FindByEmailAsync(Email).Returns(new User { Id = 8, Username = "someone", Email = Email });
+
+        var resent = await _service.ResendVerificationCodeAsync(new ResendVerificationCodeDTO { Email = Email });
+        var code = (await _users.FindPendingByEmailAsync(Email))!.VerificationCode;
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => _service.VerifyEmailAsync(new VerifyEmailDto { Email = Email, Code = code }));
+
+        Assert.Equal("A new code has been sent.", resent.Message);
+        Assert.Equal("Invalid email or verification code", error.Message);
+        await _users.DidNotReceiveWithAnyArgs().Add(default!);
         ShouldNotSendEmail();
     }
 

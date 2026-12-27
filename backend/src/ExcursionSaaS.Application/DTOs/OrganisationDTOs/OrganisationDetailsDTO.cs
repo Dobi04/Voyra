@@ -8,6 +8,8 @@
         public string OrganisationDescription { get; set; } = string.Empty;
         public int OwnerId { get; set; }
         public bool IsMember { get; set; }
+        /// <summary>The requester's role in this organisation, or null for others.</summary>
+        public string? MyRole { get; set; }
         public string OwnerUsername { get; set; } = string.Empty;
         public string Visibility { get; set; } = string.Empty;
         public string Status { get; set; } = string.Empty;

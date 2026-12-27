@@ -71,14 +71,39 @@ namespace ExcursionSaaS.Application.Services
             var organisation = await _organisationRepository.GetOrganisationByIdAsync(organisationId)
                 ?? throw new KeyNotFoundException("Organisation not found");
 
-            var isMember = organisation.OwnerId == requesterId || organisation.Members.Any(m => m.MemberId == requesterId);
+            var myRole = GetRoleOf(organisation, requesterId);
+            EnsureCanView(organisation.Visibility, organisation.Status, isOwner: organisation.OwnerId == requesterId, isMember: myRole != null);
 
-            if (organisation.Visibility != OrganisationVisibility.Public && !isMember)
-                throw new KeyNotFoundException("Organisation not found");
-            if (organisation.Status != OrganisationStatus.Active && organisation.OwnerId != requesterId)
-                throw new InvalidOperationException("This organisation is not active.");
+            return ToDetailsDTO(organisation, myRole);
+        }
 
-            return ToDetailsDTO(organisation, requesterId);
+        public async Task<PagedResponseDTO<OrganisationMemberDTO>> GetMembersAsync(int organisationId, int requesterId, int page, int pageSize)
+        {
+            var access = await _organisationRepository.GetAccessAsync(organisationId, requesterId)
+                ?? throw new KeyNotFoundException("Organisation not found");
+
+            var isOwner = access.OwnerId == requesterId;
+            var isMember = isOwner || access.HasMembership;
+            EnsureCanView(access.Visibility, access.Status, isOwner, isMember);
+            // Administrators have no exception: they do not see who belongs to other people's organisations.
+            if (!isMember)
+                throw new UnauthorizedAccessException("Only members can see the members of this organisation.");
+
+            page = Math.Clamp(page, 1, PaginationConstants.MaxPage);
+            pageSize = pageSize <= 0 ? PaginationConstants.DefaultPageSize : Math.Min(pageSize, PaginationConstants.MaxPageSize);
+
+            var (items, totalCount) = await _organisationRepository.GetMembersAsync(organisationId, page, pageSize);
+            foreach (var member in items)
+                member.JoinedAt = AsUtc(member.JoinedAt);
+
+            return new PagedResponseDTO<OrganisationMemberDTO>
+            {
+                Items = items,
+                TotalCount = totalCount,
+                Page = page,
+                PageSize = pageSize,
+                TotalPages = (int)Math.Ceiling(totalCount / (double)pageSize)
+            };
         }
 
         public async Task JoinOrganisationAsync(int organisationId, int requesterId)
@@ -285,6 +310,25 @@ namespace ExcursionSaaS.Application.Services
         #endregion
 
         #region Helper Methods
+        /// <summary>The database does not store the kind, and without it browsers would read the value as local time.</summary>
+        private static DateTime AsUtc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
+
+        private static OrganisationMemberRole? GetRoleOf(Organisation organisation, int userId)
+        {
+            return organisation.OwnerId == userId
+                ? OrganisationMemberRole.Owner
+                : organisation.Members.FirstOrDefault(m => m.MemberId == userId)?.Role;
+        }
+
+        /// <summary>A hidden private organisation gets the same answer as one that does not exist.</summary>
+        private static void EnsureCanView(OrganisationVisibility visibility, OrganisationStatus status, bool isOwner, bool isMember)
+        {
+            if (visibility != OrganisationVisibility.Public && !isMember)
+                throw new KeyNotFoundException("Organisation not found");
+            if (status != OrganisationStatus.Active && !isOwner)
+                throw new InvalidOperationException("This organisation is not active.");
+        }
+
         private static void EnsureCanManage(Organisation organisation, int requesterId, Roles requesterRole)
         {
             if (requesterRole == Roles.Admin)
@@ -357,7 +401,7 @@ namespace ExcursionSaaS.Application.Services
                 DistanceKm = organisation.DistanceKm
             };
         }
-        private static OrganisationDetailsDTO ToDetailsDTO(Organisation organisation, int requesterId)
+        private static OrganisationDetailsDTO ToDetailsDTO(Organisation organisation, OrganisationMemberRole? myRole)
         {
             return new OrganisationDetailsDTO
             {
@@ -366,7 +410,8 @@ namespace ExcursionSaaS.Application.Services
                 OrganisationLogo = organisation.OrganisationLogo,
                 OrganisationDescription = organisation.OrganisationDescription,
                 OwnerId = organisation.OwnerId,
-                IsMember = organisation.OwnerId == requesterId || organisation.Members.Any(m => m.MemberId == requesterId),
+                IsMember = myRole != null,
+                MyRole = myRole?.ToString(),
                 OwnerUsername = organisation.Owner.Username,
                 Visibility = organisation.Visibility.ToString(),
                 Status = organisation.Status.ToString(),
@@ -379,7 +424,7 @@ namespace ExcursionSaaS.Application.Services
                 RatingsCount = organisation.RatingsCount,
                 Latitude = organisation.Latitude,
                 Longitude = organisation.Longitude,
-                CreatedAt = organisation.CreatedAt
+                CreatedAt = AsUtc(organisation.CreatedAt)
             };
         }
         #endregion

@@ -82,6 +82,47 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories
             return organisation;
         }
 
+        public Task<OrganisationAccessProjectionDTO?> GetAccessAsync(int organisationId, int userId)
+        {
+            return _appDbContext.Organisations
+                .AsNoTracking()
+                .Where(o => o.Id == organisationId)
+                .Select(o => new OrganisationAccessProjectionDTO
+                {
+                    OwnerId = o.OwnerId,
+                    Visibility = o.Visibility,
+                    Status = o.Status,
+                    HasMembership = o.Members.Any(m => m.MemberId == userId)
+                })
+                .FirstOrDefaultAsync();
+        }
+
+        public async Task<(List<OrganisationMemberDTO> Items, int TotalCount)> GetMembersAsync(int organisationId, int page, int pageSize)
+        {
+            var query = _appDbContext.OrganisationMembers
+                .AsNoTracking()
+                .Where(m => m.OrganisationId == organisationId);
+
+            var totalCount = await query.CountAsync();
+
+            var items = await query
+                .OrderByDescending(m => m.Role == OrganisationMemberRole.Owner)
+                .ThenBy(m => m.JoinedAt)
+                .ThenBy(m => m.Id)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .Select(m => new OrganisationMemberDTO
+                {
+                    MemberId = m.MemberId,
+                    Username = m.Member.Username,
+                    Role = m.Role.ToString(),
+                    JoinedAt = m.JoinedAt
+                })
+                .ToListAsync();
+
+            return (items, totalCount);
+        }
+
         public async Task<(List<OrganisationSummaryProjectionDTO> Items, int TotalCount)> GetPagedAsync(string? search, string? type, int page, int pageSize)
         {
             var query = BuildPublicActiveQuery(search, type);

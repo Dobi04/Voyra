@@ -24,6 +24,8 @@ public class AuthService : IAuthServices
     private const int MaxVerificationCodeResends = 5;
 
     public const string UsernameTakenMessage = "This username is already in use.";
+    /// <summary>How a sign-in is marked in the audit log. A sign-in with a password has no mark.</summary>
+    internal const string GoogleMethod = "Google";
 
     private readonly IUserRepository _userRepository;
     private readonly IJwtTokenGenerator _jwtTokenGenerator;
@@ -35,6 +37,7 @@ public class AuthService : IAuthServices
     private readonly ICurrentUserService _currentUserService;
     private readonly IMfaTokenService _mfaTokenService;
     private readonly ISecondFactorVerifier _secondFactorVerifier;
+    private readonly IGoogleLinker _googleLinker;
 
     public AuthService(
         IUserRepository userRepository,
@@ -44,7 +47,8 @@ public class AuthService : IAuthServices
         IAuditLogRepository auditLogRepository,
         ICurrentUserService currentUserService,
         IMfaTokenService mfaTokenService,
-        ISecondFactorVerifier secondFactorVerifier)
+        ISecondFactorVerifier secondFactorVerifier,
+        IGoogleLinker googleLinker)
     {
         _userRepository = userRepository;
         _jwtTokenGenerator = jwtTokenGenerator;
@@ -54,6 +58,7 @@ public class AuthService : IAuthServices
         _currentUserService = currentUserService;
         _mfaTokenService = mfaTokenService;
         _secondFactorVerifier = secondFactorVerifier;
+        _googleLinker = googleLinker;
     }
     #endregion
 
@@ -96,13 +101,17 @@ public class AuthService : IAuthServices
 
         // A password reset or a changed MFA setup increases the version, so an older password check is not enough.
         if (user?.MfaEnabledAt == null || user.SessionVersion != claims!.SessionVersion)
-            throw new UnauthorizedAccessException("This login has expired. Please enter your password again.");
+            throw new UnauthorizedAccessException("This login has expired. Please start again.");
 
         var factor = await _secondFactorVerifier.VerifyAsync(user, code, "Login", new FirstFactor.CheckedByLogin())
             ?? throw new InvalidOperationException(SecondFactorVerifier.WrongCodeMessage);
 
-        await WriteLoginAuditAsync(user, user.Username, AuditAction.Login,
-            JsonSerializer.Serialize(new { SecondFactor = factor.ToString() }));
+        if (claims.GoogleSubjectToConnect != null)
+            await _googleLinker.ConnectAsync(user, claims.GoogleSubjectToConnect);
+
+        await WriteLoginAuditAsync(user, user.Username, AuditAction.Login, claims.IsGoogle
+            ? JsonSerializer.Serialize(new { Method = GoogleMethod, SecondFactor = factor.ToString() })
+            : JsonSerializer.Serialize(new { SecondFactor = factor.ToString() }));
 
         return new AuthResponseDTO
         {

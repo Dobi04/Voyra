@@ -22,6 +22,8 @@ namespace ExcursionSaaS.Application
             services.AddScoped<IMfaService, MfaService>();
             services.AddScoped<IFirstFactorVerifier, FirstFactorVerifier>();
             services.AddScoped<IIdentityConfirmationService, IdentityConfirmationService>();
+            services.AddScoped<IGoogleSignInService, GoogleSignInService>();
+            services.AddScoped<IGoogleLinker, GoogleLinker>();
             services.AddScoped<IAdminService, AdminService>();
             services.AddScoped<ISessionValidator, SessionValidator>();
             services.AddScoped<IOrganisationService, OrganisationService>();

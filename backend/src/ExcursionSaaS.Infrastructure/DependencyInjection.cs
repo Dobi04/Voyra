@@ -42,6 +42,7 @@ namespace ExcursionSaaS.Infrastructure
             services.AddSingleton(_ => new GoogleBackchannel(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }));
             services.AddSingleton<IGoogleIdentityProvider, GoogleIdentityProvider>();
             services.AddScoped<IGoogleTicketRepository, GoogleTicketRepository>();
+            services.AddScoped<IPasswordAttemptRepository, PasswordAttemptRepository>();
             services.AddScoped<IEmailSender, SmtpEmailSender>();
             services.AddSingleton<EmailQueue>();
             services.AddSingleton<IEmailQueue>(provider => provider.GetRequiredService<EmailQueue>());

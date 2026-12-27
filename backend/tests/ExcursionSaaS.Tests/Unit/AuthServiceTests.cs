@@ -1,6 +1,7 @@
 using ExcursionSaaS.Application.DTOs.AuthDTOs;
 using ExcursionSaaS.Application.DTOs.EmailVerificationDTOs;
 using ExcursionSaaS.Application.Interfaces;
+using ExcursionSaaS.Application.Interfaces.Authentication;
 using ExcursionSaaS.Application.Interfaces.Communication;
 using ExcursionSaaS.Application.Interfaces.Repositories;
 using ExcursionSaaS.Application.Interfaces.Security;
@@ -24,6 +25,7 @@ public class AuthServiceTests
     private readonly IAuditLogRepository _audit = Substitute.For<IAuditLogRepository>();
     private readonly IMfaTokenService _mfaTokens = Substitute.For<IMfaTokenService>();
     private readonly ISecondFactorVerifier _secondFactor = Substitute.For<ISecondFactorVerifier>();
+    private readonly IGoogleLinker _linker = Substitute.For<IGoogleLinker>();
     private readonly AuthService _service;
 
     public AuthServiceTests()
@@ -35,7 +37,7 @@ public class AuthServiceTests
             .Returns(call => call.ArgAt<string>(1) == $"hash:{call.ArgAt<string>(0)}");
         _tokens.GenerateToken(Arg.Any<User>()).Returns(call => $"token:{call.Arg<User>().Role}");
         _service = new AuthService(_users, _tokens, _hasher, _emails, _audit, Substitute.For<ICurrentUserService>(),
-            _mfaTokens, _secondFactor);
+            _mfaTokens, _secondFactor, _linker);
     }
 
     private User AddUser(Roles role = Roles.User, bool verified = true)

@@ -11,6 +11,16 @@ export type OrganisationSummary = {
   distanceKm: number | null;
 };
 
+/** A person's place in one organisation, separate from the account role. */
+export type OrganisationRole = 'Owner' | 'Participant' | 'Driver';
+
+export type OrganisationMember = {
+  memberId: number;
+  username: string;
+  role: OrganisationRole;
+  joinedAt: string;
+};
+
 export type OrganisationDetails = {
   id: number;
   organisationName: string;
@@ -18,8 +28,9 @@ export type OrganisationDetails = {
   organisationDescription: string | null;
   ownerId: number;
   isMember: boolean;
+  myRole: OrganisationRole | null;
   ownerUsername: string;
-  visibility: string;
+  visibility: 'Public' | 'Private';
   status: string;
   type: string;
   subscriptionType: 'Free' | 'Paid';
@@ -48,7 +59,7 @@ export type JoinedOrganisation = {
   unreadNotificationsCount: number;
 };
 
-export type CreateOrganisationPayload = {
+export type OrganisationPayload = {
   organisationName: string;
   organisationLogo: string;
   organisationDescription: string;

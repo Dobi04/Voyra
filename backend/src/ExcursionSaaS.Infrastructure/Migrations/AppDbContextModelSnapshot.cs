@@ -112,6 +112,30 @@ namespace ExcursionSaaS.Infrastructure.Migrations
                     b.ToTable("Event", (string)null);
                 });
 
+            modelBuilder.Entity("ExcursionSaaS.Domain.Entities.MfaRecoveryCode", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CodeHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "CodeHash")
+                        .IsUnique();
+
+                    b.ToTable("MfaRecoveryCode", (string)null);
+                });
+
             modelBuilder.Entity("ExcursionSaaS.Domain.Entities.Notification", b =>
                 {
                     b.Property<int>("Id")
@@ -357,6 +381,9 @@ namespace ExcursionSaaS.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("varchar(100)");
 
+                    b.Property<DateTime?>("MfaEnabledAt")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -373,6 +400,7 @@ namespace ExcursionSaaS.Infrastructure.Migrations
                         .HasColumnType("varchar(20)");
 
                     b.Property<int>("SessionVersion")
+                        .IsConcurrencyToken()
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
                         .HasDefaultValue(0);
@@ -447,6 +475,43 @@ namespace ExcursionSaaS.Infrastructure.Migrations
                     b.ToTable("UserCode", (string)null);
                 });
 
+            modelBuilder.Entity("ExcursionSaaS.Domain.Entities.UserMfa", b =>
+                {
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("FailedAttempts")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("LastAttemptAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<long>("LastUsedStep")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("PendingAttempts")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("PendingExpiresAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<byte[]>("PendingSecret")
+                        .HasMaxLength(255)
+                        .HasColumnType("varbinary(255)");
+
+                    b.Property<byte[]>("Secret")
+                        .HasMaxLength(255)
+                        .HasColumnType("varbinary(255)");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("UserMfa", (string)null);
+                });
+
             modelBuilder.Entity("ExcursionSaaS.Domain.Entities.Event", b =>
                 {
                     b.HasOne("ExcursionSaaS.Domain.Entities.Organisation", "Organisation")
@@ -464,6 +529,17 @@ namespace ExcursionSaaS.Infrastructure.Migrations
                     b.Navigation("Organisation");
 
                     b.Navigation("Owner");
+                });
+
+            modelBuilder.Entity("ExcursionSaaS.Domain.Entities.MfaRecoveryCode", b =>
+                {
+                    b.HasOne("ExcursionSaaS.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("ExcursionSaaS.Domain.Entities.Notification", b =>
@@ -520,6 +596,17 @@ namespace ExcursionSaaS.Infrastructure.Migrations
                     b.HasOne("ExcursionSaaS.Domain.Entities.User", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("ExcursionSaaS.Domain.Entities.UserMfa", b =>
+                {
+                    b.HasOne("ExcursionSaaS.Domain.Entities.User", "User")
+                        .WithOne()
+                        .HasForeignKey("ExcursionSaaS.Domain.Entities.UserMfa", "UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 

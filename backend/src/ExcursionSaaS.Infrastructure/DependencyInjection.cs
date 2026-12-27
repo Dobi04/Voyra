@@ -34,6 +34,10 @@ namespace ExcursionSaaS.Infrastructure
             services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
             services.AddScoped<IUserRepository, UserRepository>();
             services.AddScoped<IUserCodeRepository, UserCodeRepository>();
+            services.AddScoped<IUserMfaRepository, UserMfaRepository>();
+            services.AddSingleton<ISecretProtector, SecretProtector>();
+            services.AddSingleton<ITotpService, TotpService>();
+            services.AddSingleton<IMfaTokenService, MfaTokenService>();
             services.AddScoped<IEmailSender, SmtpEmailSender>();
             services.AddSingleton<EmailQueue>();
             services.AddSingleton<IEmailQueue>(provider => provider.GetRequiredService<EmailQueue>());

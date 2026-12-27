@@ -1,6 +1,13 @@
 import { apiClient } from './client';
 
 type MessageResult = { message: string };
+export type SignedInUser = { username: string; role: string };
+
+/** The second step of a login. The first one leaves a short-lived cookie that the API reads here. */
+export async function loginWithMfa(code: string): Promise<SignedInUser> {
+  const response = await apiClient.post<SignedInUser>('/api/Auth/login/mfa', { code });
+  return response.data;
+}
 
 export async function requestPasswordReset(email: string): Promise<string> {
   const response = await apiClient.post<MessageResult>('/api/Auth/forgot-password', { email });

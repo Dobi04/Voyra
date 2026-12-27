@@ -3,6 +3,7 @@ import { apiClient } from '../../api/client';
 import { getErrorMessage } from '../../lib/http';
 import darkLogo from '../../assets/voyra-logo-dark.jpg';
 import lightLogo from '../../assets/voyra-logo-light.jpg';
+import MfaLoginForm from './MfaLoginForm';
 import PasswordResetForm from './PasswordResetForm';
 
 type AuthMode = 'signin' | 'login';
@@ -15,7 +16,7 @@ type AuthModalProps = {
   onModeChange: (mode: AuthMode) => void;
   onAuthSuccess?: () => void;
 };
-type Step = 'form' | 'verify' | 'success' | 'reset';
+type Step = 'form' | 'verify' | 'success' | 'reset' | 'mfa';
 
 export default function AuthModal({ isOpen, mode, isDark, onClose, onModeChange, onAuthSuccess }: AuthModalProps) {
   const [form, setForm] = useState({
@@ -120,6 +121,11 @@ export default function AuthModal({ isOpen, mode, isDark, onClose, onModeChange,
       };
 
       const response = await apiClient.post('/api/Auth/login', payload);
+      if (response.data.mfaRequired) {
+        setForm((current) => ({ ...current, password: '' }));
+        setStep('mfa');
+        return;
+      }
       localStorage.setItem('username', response.data.username || form.username);
       localStorage.setItem('role', response.data.role || 'User');
       setSuccess('Login successful.');
@@ -332,6 +338,21 @@ export default function AuthModal({ isOpen, mode, isDark, onClose, onModeChange,
 
         {step === 'reset' && (
           <PasswordResetForm isDark={isDark} onBack={() => openStep('form')} onDone={(message) => openStep('form', message)} />
+        )}
+
+        {step === 'mfa' && (
+          <MfaLoginForm
+            isDark={isDark}
+            onBack={(message) => {
+              openStep('form');
+              setError(message);
+            }}
+            onSignedIn={(user) => {
+              localStorage.setItem('username', user.username);
+              localStorage.setItem('role', user.role);
+              onAuthSuccess?.();
+            }}
+          />
         )}
 
         {step === 'verify' && (

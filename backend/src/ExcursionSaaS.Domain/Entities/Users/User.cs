@@ -14,6 +14,8 @@ namespace ExcursionSaaS.Domain.Entities
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         // Increased to revoke every session of the user.
         public int SessionVersion { get; set; }
+        // When MFA was turned on. Empty while it is off or its setup is not finished.
+        public DateTime? MfaEnabledAt { get; set; }
         public bool isEmailVerified { get; set; } = false;
     }
 }

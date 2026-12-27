@@ -7,6 +7,11 @@
         Delete = 2,
         Login = 3,
         LoginFailed = 4,
-        PasswordReset = 5
+        PasswordReset = 5,
+        MfaEnabled = 6,
+        MfaDisabled = 7,
+        MfaAppReplaced = 8,
+        MfaRecoveryCodesCreated = 9,
+        MfaFailed = 10
     }
 }

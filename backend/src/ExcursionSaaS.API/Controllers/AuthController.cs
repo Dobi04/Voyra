@@ -1,5 +1,7 @@
 ﻿using ExcursionSaaS.Application.DTOs.AuthDTOs;
 using ExcursionSaaS.Application.DTOs.EmailVerificationDTOs;
+using ExcursionSaaS.Application.DTOs.MfaDTOs;
+using ExcursionSaaS.Application.Exceptions;
 using ExcursionSaaS.API.Extensions;
 using ExcursionSaaS.Application.Interfaces.Authentication;
 using ExcursionSaaS.Application.Services;
@@ -69,7 +71,13 @@ namespace ExcursionSaaS.API.Controllers
             try
             {
                 var result = await _authService.LoginAsync(dto);
-                SetAuthCookie(result.Token);
+                if (result.MfaRequired)
+                {
+                    AuthCookies.SetMfa(Response, result.MfaToken);
+                    return Ok(result);
+                }
+
+                AuthCookies.SetSession(Response, _configuration, result.Token);
                 result.Token = string.Empty;
                 return Ok(result);
             }
@@ -79,11 +87,38 @@ namespace ExcursionSaaS.API.Controllers
             }
         }
 
+        /// <summary>The second step: a code from the authenticator app or a recovery code.</summary>
+        [HttpPost("login/mfa")]
+        public async Task<IActionResult> LoginWithMfa(MfaCodeDTO dto)
+        {
+            try
+            {
+                var result = await _authService.LoginWithMfaAsync(Request.Cookies[AuthCookies.Mfa], dto.Code);
+                AuthCookies.ClearMfa(Response);
+                AuthCookies.SetSession(Response, _configuration, result.Token);
+                result.Token = string.Empty;
+                return Ok(result);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                AuthCookies.ClearMfa(Response);
+                return Unauthorized(new { message = ex.Message });
+            }
+            catch (TooManyAttemptsException ex)
+            {
+                return StatusCode(StatusCodes.Status429TooManyRequests, new { message = ex.Message });
+            }
+        }
+
         [HttpPost("logout")]
         [DisableRateLimiting]
         public IActionResult Logout()
         {
-            Response.Cookies.Delete("authToken");
+            AuthCookies.Clear(Response);
             return Ok(new { message = "Logged out successfully." });
         }
 
@@ -93,7 +128,7 @@ namespace ExcursionSaaS.API.Controllers
             try
             {
                 var result = await _authService.VerifyEmailAsync(dto);
-                SetAuthCookie(result.Token);
+                AuthCookies.SetSession(Response, _configuration, result.Token);
                 result.Token = string.Empty;
                 return Ok(result);
             }
@@ -147,30 +182,13 @@ namespace ExcursionSaaS.API.Controllers
             try
             {
                 var result = await _passwordResetService.ResetAsync(dto);
-                Response.Cookies.Delete("authToken");
+                AuthCookies.Clear(Response);
                 return Ok(result);
             }
             catch (InvalidOperationException ex)
             {
                 return BadRequest(new { message = ex.Message });
             }
-        }
-        #endregion
-
-        #region Helpers
-        private void SetAuthCookie(string token)
-        {
-            var expirationText = _configuration["Jwt:ExpirationMinutes"];
-            var expirationMinutes = int.TryParse(expirationText, out var minutes) && minutes > 0 ? minutes : 60;
-
-            var cookieOptions = new CookieOptions
-            {
-                HttpOnly = true,
-                Secure = true,
-                SameSite = SameSiteMode.Strict,
-                Expires = DateTime.UtcNow.AddMinutes(expirationMinutes)
-            };
-            Response.Cookies.Append("authToken", token, cookieOptions);
         }
         #endregion
     }

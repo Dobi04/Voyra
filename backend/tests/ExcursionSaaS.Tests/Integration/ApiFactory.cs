@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 using MySqlConnector;
 using System.Collections.Concurrent;
 using System.Net;
+using System.Security.Cryptography;
 
 namespace ExcursionSaaS.Tests.Integration;
 
@@ -105,6 +106,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Jwt:Issuer", "tests");
         builder.UseSetting("Jwt:Audience", "tests");
         builder.UseSetting("Jwt:ExpirationMinutes", "10");
+        builder.UseSetting("Mfa:EncryptionKey", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
         builder.UseSetting("Uploads:Path", _uploads);
         builder.ConfigureTestServices(services =>
         {

@@ -22,6 +22,8 @@ public class AuthServiceTests
     private readonly IPasswordHasher _hasher = Substitute.For<IPasswordHasher>();
     private readonly IEmailQueue _emails = Substitute.For<IEmailQueue>();
     private readonly IAuditLogRepository _audit = Substitute.For<IAuditLogRepository>();
+    private readonly IMfaTokenService _mfaTokens = Substitute.For<IMfaTokenService>();
+    private readonly ISecondFactorVerifier _secondFactor = Substitute.For<ISecondFactorVerifier>();
     private readonly AuthService _service;
 
     public AuthServiceTests()
@@ -32,7 +34,8 @@ public class AuthServiceTests
         _hasher.Verify(Arg.Any<string>(), Arg.Any<string>())
             .Returns(call => call.ArgAt<string>(1) == $"hash:{call.ArgAt<string>(0)}");
         _tokens.GenerateToken(Arg.Any<User>()).Returns(call => $"token:{call.Arg<User>().Role}");
-        _service = new AuthService(_users, _tokens, _hasher, _emails, _audit, Substitute.For<ICurrentUserService>());
+        _service = new AuthService(_users, _tokens, _hasher, _emails, _audit, Substitute.For<ICurrentUserService>(),
+            _mfaTokens, _secondFactor);
     }
 
     private User AddUser(Roles role = Roles.User, bool verified = true)
@@ -63,6 +66,41 @@ public class AuthServiceTests
     };
 
     private void ShouldNotSendEmail() => _emails.DidNotReceiveWithAnyArgs().Enqueue(default!);
+
+    [Fact]
+    public async Task Login_with_mfa_returns_no_session_until_the_second_step()
+    {
+        var user = AddUser();
+        user.MfaEnabledAt = DateTime.UtcNow;
+        _mfaTokens.Generate(user).Returns("mfa");
+        _mfaTokens.Read("mfa").Returns(new MfaTokenClaims(7, 0));
+
+        var first = await _service.LoginAsync(new LogInDTO { Username = "ana", Password = "password1" });
+
+        Assert.Equal((true, "mfa", "", ""), (first.MfaRequired, first.MfaToken, first.Token, first.Username));
+        await _audit.DidNotReceiveWithAnyArgs().AddAsync(default!);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.LoginWithMfaAsync("mfa", "wrong"));
+        _tokens.DidNotReceiveWithAnyArgs().GenerateToken(default!);
+
+        _secondFactor.VerifyAsync(user, "123456", "Login").Returns(SecondFactor.AuthenticatorApp);
+        Assert.Equal("token:User", (await _service.LoginWithMfaAsync("mfa", "123456")).Token);
+        await _audit.Received(1).AddAsync(Arg.Is<AuditLog>(a => a.Action == AuditAction.Login && a.UserId == 7));
+    }
+
+    [Fact]
+    public async Task Second_step_refuses_a_revoked_token_or_an_account_without_mfa()
+    {
+        var user = AddUser();
+        _mfaTokens.Read("mfa").Returns(new MfaTokenClaims(7, 0));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => _service.LoginWithMfaAsync("mfa", "123456"));
+
+        user.MfaEnabledAt = DateTime.UtcNow;
+        user.SessionVersion = 1;
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => _service.LoginWithMfaAsync("mfa", "123456"));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => _service.LoginWithMfaAsync(null, "123456"));
+        await _secondFactor.DidNotReceiveWithAnyArgs().VerifyAsync(default!, default!, default!);
+    }
 
     [Fact]
     public async Task Login_returns_token_and_audits_success()

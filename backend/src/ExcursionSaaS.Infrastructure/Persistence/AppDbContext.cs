@@ -10,6 +10,8 @@ namespace ExcursionSaaS.Infrastructure.Persistence
         #region Entity Sets
         public DbSet<User> Users => Set<User>();
         public DbSet<UserCode> UserCodes => Set<UserCode>();
+        public DbSet<UserMfa> UserMfas => Set<UserMfa>();
+        public DbSet<MfaRecoveryCode> MfaRecoveryCodes => Set<MfaRecoveryCode>();
         public DbSet<PendingUserRegistration> PendingUserRegistrations => Set<PendingUserRegistration>();
 
         public DbSet<Organisation> Organisations => Set<Organisation>();

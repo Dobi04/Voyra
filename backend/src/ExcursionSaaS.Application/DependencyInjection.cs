@@ -1,4 +1,5 @@
 ﻿using ExcursionSaaS.Application.Interfaces.Accounts;
+using ExcursionSaaS.Application.Interfaces.Admin;
 using ExcursionSaaS.Application.Interfaces.AuditLogs;
 using ExcursionSaaS.Application.Interfaces.Authentication;
 using ExcursionSaaS.Application.Interfaces.Organisations;
@@ -16,6 +17,10 @@ namespace ExcursionSaaS.Application
             services.AddScoped<IAuthServices, AuthService>();
             services.AddScoped<IAccountService, AccountService>();
             services.AddScoped<IPasswordResetService, PasswordResetService>();
+            services.AddScoped<IUserCodeService, UserCodeService>();
+            services.AddScoped<ISecondFactorVerifier, SecondFactorVerifier>();
+            services.AddScoped<IMfaService, MfaService>();
+            services.AddScoped<IAdminService, AdminService>();
             services.AddScoped<ISessionValidator, SessionValidator>();
             services.AddScoped<IOrganisationService, OrganisationService>();
             services.AddScoped<IAuditLogServices, AuditLogService>();

@@ -42,6 +42,9 @@ public class RemoveGlobalOwnerRoleMigrationTests
                 Assert.Equal("Owner", Assert.Single(organisation.Members).Role.ToString());
             });
 
+            // The API needs the newest schema.
+            await Migrate(api, null);
+
             // The old token is refused as signed out. It must not fail with 500 on the unknown role.
             Assert.Null(await CurrentRole(oldSession));
             Assert.Equal(HttpStatusCode.Unauthorized, (await oldSession.GetAsync("/api/Organisation/owned")).StatusCode);
@@ -63,7 +66,7 @@ public class RemoveGlobalOwnerRoleMigrationTests
         }
     }
 
-    private static Task Migrate(ApiFactory api, string target) =>
+    private static Task Migrate(ApiFactory api, string? target) =>
         api.WithDbAsync(db => db.GetService<IMigrator>().MigrateAsync(target));
 
     private static async Task<string?> CurrentRole(HttpClient client) =>

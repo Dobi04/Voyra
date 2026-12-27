@@ -132,7 +132,7 @@ builder.Services.AddAuthentication(options =>
     {
         OnMessageReceived = context =>
         {
-            if(context.Request.Cookies.TryGetValue("authToken", out var token))
+            if(context.Request.Cookies.TryGetValue(AuthCookies.Session, out var token))
             {
                 context.Token = token;
             }
@@ -185,6 +185,9 @@ builder.Services.AddRateLimiter(options =>
 
 #region App Pipeline
 var app = builder.Build();
+
+// Stops the start without a valid Mfa:EncryptionKey. Migrations only build the application, so they do not need the key.
+_ = app.Services.GetRequiredService<ISecretProtector>();
 
 if (forwardedHeadersEnabled)
     app.UseForwardedHeaders();

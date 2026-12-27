@@ -12,6 +12,8 @@ namespace ExcursionSaaS.Infrastructure.Persistence
         public DbSet<UserCode> UserCodes => Set<UserCode>();
         public DbSet<UserMfa> UserMfas => Set<UserMfa>();
         public DbSet<MfaRecoveryCode> MfaRecoveryCodes => Set<MfaRecoveryCode>();
+        public DbSet<UserPasswordAttempt> UserPasswordAttempts => Set<UserPasswordAttempt>();
+        public DbSet<UsedGoogleTicket> UsedGoogleTickets => Set<UsedGoogleTicket>();
         public DbSet<PendingUserRegistration> PendingUserRegistrations => Set<PendingUserRegistration>();
 
         public DbSet<Organisation> Organisations => Set<Organisation>();

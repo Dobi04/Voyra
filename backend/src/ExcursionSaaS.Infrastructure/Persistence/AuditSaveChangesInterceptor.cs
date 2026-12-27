@@ -24,6 +24,7 @@ namespace ExcursionSaaS.Infrastructure.Persistence
         private static readonly HashSet<string> SecretColumns = new(StringComparer.OrdinalIgnoreCase)
         {
             nameof(User.PasswordHash),
+            nameof(User.GoogleSubject),
             nameof(UserCode.CodeHash),
             nameof(PendingUserRegistration.VerificationCode),
             nameof(UserMfa.Secret),

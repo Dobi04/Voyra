@@ -8,7 +8,9 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations
     {
         public void Configure(EntityTypeBuilder<User> builder)
         {
-            builder.ToTable("User");
+            // Also stops simultaneous requests from leaving an account that nobody can sign in to.
+            builder.ToTable("User", table => table.HasCheckConstraint(
+                "CK_User_HasSignInMethod", "`PasswordHash` IS NOT NULL OR `GoogleSubject` IS NOT NULL"));
 
             builder.HasKey(u => u.Id);
             
@@ -16,7 +18,10 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations
             builder.Property(u => u.Surname).IsRequired().HasMaxLength(100);
             builder.Property(u => u.Username).IsRequired().HasMaxLength(50);
             builder.Property(u => u.Email).IsRequired().HasMaxLength(100);
-            builder.Property(u => u.PasswordHash).IsRequired().HasMaxLength(255);
+            builder.Property(u => u.PasswordHash).HasMaxLength(255);
+
+            // Google's identifiers are case-sensitive, and the default collation is not.
+            builder.Property(u => u.GoogleSubject).HasMaxLength(255).HasCharSet("ascii").UseCollation("ascii_bin");
 
             builder.Property(u => u.Role).HasConversion<string>().HasMaxLength(20).IsRequired();
 
@@ -27,6 +32,7 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations
 
             builder.HasIndex(u => u.Username).IsUnique();
             builder.HasIndex(u => u.Email).IsUnique();
+            builder.HasIndex(u => u.GoogleSubject).IsUnique();
         }
     }
 }

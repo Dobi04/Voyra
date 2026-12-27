@@ -63,7 +63,8 @@ public class AuthService : IAuthServices
         _dummyPasswordHash ??= _passwordHasher.Hash("dummy-password-for-timing");
         var passwordOk = _passwordHasher.Verify(dto.Password, user?.PasswordHash ?? _dummyPasswordHash);
 
-        if (user == null || !passwordOk)
+        // Without a password, the dummy hash is only for timing. Its text is public, so a match must not sign anyone in.
+        if (user?.PasswordHash == null || !passwordOk)
         {
             await WriteLoginAuditAsync(user, dto.Username, AuditAction.LoginFailed);
             throw new UnauthorizedAccessException("Wrong username or password");

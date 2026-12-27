@@ -83,7 +83,7 @@ public class AuthServiceTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => _service.LoginWithMfaAsync("mfa", "wrong"));
         _tokens.DidNotReceiveWithAnyArgs().GenerateToken(default!);
 
-        _secondFactor.VerifyAsync(user, "123456", "Login").Returns(SecondFactor.AuthenticatorApp);
+        _secondFactor.VerifyAsync(user, "123456", "Login", new FirstFactor.CheckedByLogin()).Returns(SecondFactor.AuthenticatorApp);
         Assert.Equal("token:User", (await _service.LoginWithMfaAsync("mfa", "123456")).Token);
         await _audit.Received(1).AddAsync(Arg.Is<AuditLog>(a => a.Action == AuditAction.Login && a.UserId == 7));
     }
@@ -99,7 +99,7 @@ public class AuthServiceTests
         user.SessionVersion = 1;
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => _service.LoginWithMfaAsync("mfa", "123456"));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => _service.LoginWithMfaAsync(null, "123456"));
-        await _secondFactor.DidNotReceiveWithAnyArgs().VerifyAsync(default!, default!, default!);
+        await _secondFactor.DidNotReceiveWithAnyArgs().VerifyAsync(default!, default!, default!, default!);
     }
 
     [Fact]

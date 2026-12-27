@@ -26,7 +26,7 @@ public static class MfaChangedEmail
         {
             MfaChange.Enabled => ("From now on, logging in to your Voyra account also needs a code from your authenticator app. Your other sessions have been signed out.",
                 "Keep your recovery codes in a safe place. They are the way in if you lose your phone."),
-            MfaChange.Disabled => ("Your Voyra account is now protected by your password only.",
+            MfaChange.Disabled => ("Logging in to your Voyra account no longer needs a code from an authenticator app.",
                 "You can turn two-factor authentication on again on the My account page."),
             MfaChange.AppReplaced => ("Only the new authenticator app works for your Voyra account now. Your other sessions have been signed out.",
                 "Your recovery codes have not changed."),

@@ -96,7 +96,7 @@ public class AuthService : IAuthServices
         if (user?.MfaEnabledAt == null || user.SessionVersion != claims!.SessionVersion)
             throw new UnauthorizedAccessException("This login has expired. Please enter your password again.");
 
-        var factor = await _secondFactorVerifier.VerifyAsync(user, code, "Login")
+        var factor = await _secondFactorVerifier.VerifyAsync(user, code, "Login", new FirstFactor.CheckedByLogin())
             ?? throw new InvalidOperationException(SecondFactorVerifier.WrongCodeMessage);
 
         await WriteLoginAuditAsync(user, user.Username, AuditAction.Login,

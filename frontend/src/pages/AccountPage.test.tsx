@@ -8,11 +8,15 @@ import { apiError, renderPage } from '../test/utils';
 import AccountPage from './AccountPage';
 
 const account = {
-  name: 'Ana', surname: 'Anic', username: 'ana', email: 'ana@example.test', role: 'User', createdAt: '2026-09-05T10:00:00Z',
+  name: 'Ana', surname: 'Anic', username: 'ana', email: 'ana@example.test', role: 'User', createdAt: '2026-09-05T10:00:00Z', hasPassword: true, googleConnectedAt: null,
 };
 
-const open = async (mfa: object = { enabledAt: null, isRequired: false, recoveryCodesLeft: 0 }) => {
-  vi.spyOn(apiClient, 'get').mockImplementation(async (url) => ({ data: url === '/api/Account/mfa' ? mfa : account }));
+const open = async (mfa: object = { enabledAt: null, isRequired: false, recoveryCodesLeft: 0 }, google: { isEnabled?: boolean; connectedAt?: string } = {}) => {
+  vi.spyOn(apiClient, 'get').mockImplementation(async (url) => ({
+    data: url === '/api/Account/mfa' ? mfa
+      : url === '/api/Auth/google' ? { isEnabled: google.isEnabled ?? false }
+        : { ...account, googleConnectedAt: google.connectedAt ?? null },
+  }));
   renderPage(<AccountPage />);
   await screen.findByRole('heading', { name: 'My account' });
 };
@@ -33,6 +37,21 @@ describe('AccountPage', () => {
     await open({ enabledAt, isRequired: false, recoveryCodesLeft: 10 });
     expect(await screen.findByText(badge)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: link })).toHaveAttribute('href', '/account/mfa');
+  });
+
+  it.each([
+    [{ isEnabled: true }, 'Connect Google'],
+    [{ isEnabled: true, connectedAt: '2026-12-27T10:00:00Z' }, 'Manage Google'],
+    [{ isEnabled: false, connectedAt: '2026-12-27T10:00:00Z' }, 'Manage Google'],
+  ])('links to the Google settings (%o)', async (google, link) => {
+    await open(undefined, google);
+    expect(await screen.findByRole('link', { name: link })).toHaveAttribute('href', '/account/google');
+  });
+
+  it('hides Google when it is not configured', async () => {
+    await open();
+    expect(await screen.findByText('Off')).toBeInTheDocument();
+    expect(screen.queryByText('Google account')).not.toBeInTheDocument();
   });
 
   it('saves trimmed names', async () => {

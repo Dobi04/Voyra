@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { apiClient } from '../api/client';
+import * as navigation from '../lib/navigation';
 import { apiError } from '../test/utils';
 import AuthModal from './auth/AuthModal';
 import CreateOrganisationModal from './organisations/CreateOrganisationModal';
@@ -79,6 +80,17 @@ describe('AuthModal', () => {
     expect(onAuthSuccess).not.toHaveBeenCalled();
   });
 
+  it('shows that a username is already in use', async () => {
+    vi.spyOn(apiClient, 'post').mockRejectedValue(apiError(400, { message: 'This username is already in use.' }));
+    renderModal('signin');
+    for (const [label, value] of [['Name', 'Ana'], ['Surname', 'Anic'], ['Username', 'ana-anic'], ['Email', 'ana@example.test'], ['Password', 'password1']])
+      await userEvent.type(screen.getByLabelText(label), value);
+    await submit('Create account');
+
+    expect(await screen.findByText('This username is already in use.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Username')).toHaveValue('ana-anic');
+  });
+
   it('registers, then verifies the emailed code', async () => {
     const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: { username: 'ana-anic', role: 'User' } });
     const onAuthSuccess = renderModal('signin');
@@ -117,6 +129,41 @@ describe('AuthModal', () => {
     vi.spyOn(navigator.clipboard, 'readText').mockRejectedValue(new Error('denied'));
     await paste();
     expect(await screen.findByText('The browser did not allow pasting. Type the code instead.')).toBeInTheDocument();
+  });
+});
+
+describe('Continue with Google', () => {
+  const open = (mode: 'signin' | 'login', isEnabled: boolean) => {
+    const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: { isEnabled } });
+    render(<AuthModal isOpen mode={mode} isDark={false} onClose={vi.fn()} onModeChange={vi.fn()} />);
+    return get;
+  };
+
+  it.each(['signin', 'login'] as const)('opens Google from the %s form and returns to this page', async (mode) => {
+    const openPage = vi.spyOn(navigation, 'openExternalPage').mockImplementation(() => undefined);
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: { url: 'https://accounts.google.com/x' } });
+    window.history.replaceState(null, '', '/organisations/5?tab=1');
+    open(mode, true);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Continue with Google' }));
+
+    expect(post).toHaveBeenCalledWith('/api/Auth/google/start', { returnPath: '/organisations/5?tab=1' });
+    expect(openPage).toHaveBeenCalledWith('https://accounts.google.com/x');
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('is hidden when Google is not configured', async () => {
+    const get = open('login', false);
+    await waitFor(() => expect(get).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: 'Continue with Google' })).not.toBeInTheDocument();
+  });
+
+  it('shows why Google could not be opened', async () => {
+    vi.spyOn(apiClient, 'post').mockRejectedValue(apiError(400, { message: 'Not available.' }));
+    open('login', true);
+    await userEvent.click(await screen.findByRole('button', { name: 'Continue with Google' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not available.');
+    expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeEnabled();
   });
 });
 

@@ -150,6 +150,10 @@ namespace ExcursionSaaS.API.Controllers
             {
                 return BadRequest(new { message = ex.Message });
             }
+            catch (InvalidOperationException ex)
+            {
+                return Conflict(new { message = ex.Message });
+            }
         }
 
         [HttpDelete("{id:int}")]
@@ -237,6 +241,56 @@ namespace ExcursionSaaS.API.Controllers
             catch (UnauthorizedAccessException ex)
             {
                 return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Conflict(new { message = ex.Message });
+            }
+        }
+
+        [HttpGet("{id:int}/assignable-roles")]
+        [Authorize]
+        public async Task<IActionResult> GetAssignableRoles(int id)
+        {
+            try
+            {
+                return Ok(await _organisationService.GetAssignableRolesAsync(id, GetUserId(), GetUserRole()));
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Conflict(new { message = ex.Message });
+            }
+        }
+
+        [HttpPut("{id:int}/members/{memberId:int}/role")]
+        [Authorize]
+        [ServiceFilter<RoleChangeLimitFilter>]
+        public async Task<IActionResult> ChangeMemberRole(int id, int memberId, ChangeMemberRoleDTO dto)
+        {
+            try
+            {
+                await _organisationService.ChangeMemberRoleAsync(id, GetUserId(), GetUserRole(), memberId, dto.Role);
+                return NoContent();
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { message = ex.Message });
             }
             catch (InvalidOperationException ex)
             {

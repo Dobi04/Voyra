@@ -251,7 +251,8 @@ public class MfaApiTests(ApiFactory api)
         { "POST", "/api/Organisation" }, { "POST", "/api/Organisation/logo" },
         { "PUT", "/api/Organisation/1" }, { "DELETE", "/api/Organisation/1" },
         { "POST", "/api/Organisation/1/join" }, { "DELETE", "/api/Organisation/1/leave" },
-        { "DELETE", "/api/Organisation/1/members/1" }, { "POST", "/api/Organisation/1/promote/1" }
+        { "DELETE", "/api/Organisation/1/members/1" }, { "POST", "/api/Organisation/1/promote/1" },
+        { "GET", "/api/Organisation/1/assignable-roles" }, { "PUT", "/api/Organisation/1/members/1/role" }
     };
 
     [MySqlFact]

@@ -8,6 +8,8 @@ type Props = {
   isDark: boolean;
   /** The organisation to edit. Without it, the form starts empty. */
   organisation?: OrganisationDetails;
+  /** Without it, the visibility, plan and prices are not shown and stay as they are. */
+  canEditTerms?: boolean;
   submitLabel: string;
   busyLabel: string;
   errorMessage: string;
@@ -30,7 +32,7 @@ type FormState = {
 const noType = 'NoneAdded';
 const inputClasses = 'w-full rounded-xl border px-4 py-3 text-sm outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-500/30 ';
 
-export default function OrganisationForm({ isDark, organisation, submitLabel, busyLabel, errorMessage, onSubmit, onCancel, onBusyChange }: Props) {
+export default function OrganisationForm({ isDark, organisation, canEditTerms = true, submitLabel, busyLabel, errorMessage, onSubmit, onCancel, onBusyChange }: Props) {
   const [form, setForm] = useState<FormState>({
     organisationName: organisation?.organisationName ?? '',
     organisationDescription: organisation?.organisationDescription ?? '',
@@ -120,25 +122,25 @@ export default function OrganisationForm({ isDark, organisation, submitLabel, bu
         <textarea id="organisationDescription" required maxLength={1000} rows={5} value={form.organisationDescription} onChange={(event) => updateField('organisationDescription', event.target.value)} className={fieldsClass} />
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
-        <div>
+        {canEditTerms && <div>
           <label className={labelClass} htmlFor="visibility">Visibility</label>
           <select id="visibility" value={form.visibility} onChange={(event) => updateField('visibility', event.target.value)} className={fieldsClass}>
             <option value="Public">Public</option>
             <option value="Private">Private</option>
           </select>
-        </div>
+        </div>}
         <div>
           <label className={labelClass} htmlFor="type">Type</label>
           <input id="type" maxLength={50} value={form.type} onChange={(event) => updateField('type', event.target.value)} className={fieldsClass} />
         </div>
-        <div>
+        {canEditTerms && <div>
           <label className={labelClass} htmlFor="subscriptionType">Plan</label>
           <select id="subscriptionType" value={form.subscriptionType} onChange={(event) => updateField('subscriptionType', event.target.value)} className={fieldsClass}>
             <option value="Free">Free</option>
             <option value="Paid">Paid</option>
           </select>
-        </div>
-        {form.subscriptionType === 'Paid' && <>
+        </div>}
+        {canEditTerms && form.subscriptionType === 'Paid' && <>
           <div>
             <label className={labelClass} htmlFor="monthlyPrice">Monthly price</label>
             <input id="monthlyPrice" type="number" min="0" step="0.01" value={form.monthlyPrice} onChange={(event) => updateField('monthlyPrice', event.target.value)} className={fieldsClass} />
@@ -149,6 +151,7 @@ export default function OrganisationForm({ isDark, organisation, submitLabel, bu
           </div>
         </>}
       </div>
+      {!canEditTerms && <p className={`text-sm leading-6 ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>Only the owner can change the visibility, plan and prices.</p>}
       {error && <p role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">{error}</p>}
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
         <button type="button" onClick={onCancel} disabled={isBusy} className={`rounded-xl border px-4 py-3 text-sm font-semibold transition hover:border-brand-400 hover:text-brand-500 disabled:cursor-not-allowed disabled:opacity-50 ${isDark ? 'border-slate-700 text-slate-200 hover:bg-slate-800' : 'border-slate-200 text-slate-700 hover:bg-slate-50'}`}>Cancel</button>

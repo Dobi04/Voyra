@@ -156,6 +156,7 @@ builder.Services.AddAuthorization();
 
 #region Rate Limiting
 builder.Services.AddSingleton<LogoUploadLimitFilter>();
+builder.Services.AddSingleton<RoleChangeLimitFilter>();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -201,7 +202,7 @@ if (app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("Seed:En
 {
     await using var scope = app.Services.CreateAsyncScope();
     await scope.ServiceProvider.GetRequiredService<DevelopmentDataSeeder>()
-        .SeedAsync(app.Configuration["Seed:Password"]);
+        .SeedAsync(app.Configuration["Seed:Password"], app.Configuration["Seed:MfaKey"]);
 }
 
 if (app.Environment.IsDevelopment())

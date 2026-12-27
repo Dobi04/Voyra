@@ -32,6 +32,7 @@ public class MfaService : IMfaService
 
     private readonly IUserRepository _userRepository;
     private readonly IUserMfaRepository _mfaRepository;
+    private readonly IOrganisationRepository _organisationRepository;
     private readonly IUserCodeService _codeService;
     private readonly IIdentityConfirmationService _confirmationService;
     private readonly ISecretProtector _secretProtector;
@@ -44,6 +45,7 @@ public class MfaService : IMfaService
     public MfaService(
         IUserRepository userRepository,
         IUserMfaRepository mfaRepository,
+        IOrganisationRepository organisationRepository,
         IUserCodeService codeService,
         IIdentityConfirmationService confirmationService,
         ISecretProtector secretProtector,
@@ -55,6 +57,7 @@ public class MfaService : IMfaService
     {
         _userRepository = userRepository;
         _mfaRepository = mfaRepository;
+        _organisationRepository = organisationRepository;
         _codeService = codeService;
         _confirmationService = confirmationService;
         _secretProtector = secretProtector;
@@ -74,7 +77,7 @@ public class MfaService : IMfaService
         {
             // The database does not store the kind, and without it browsers would read the value as local time.
             EnabledAt = user.MfaEnabledAt is { } enabledAt ? DateTime.SpecifyKind(enabledAt, DateTimeKind.Utc) : null,
-            IsRequired = MfaPolicy.IsRequired(user.Role),
+            IsRequired = await IsRequiredAsync(user),
             HasPassword = user.PasswordHash != null,
             RecoveryCodesLeft = user.MfaEnabledAt == null ? 0 : await _mfaRepository.CountRecoveryCodesAsync(userId)
         };
@@ -191,19 +194,36 @@ public class MfaService : IMfaService
 
     public async Task<MessageResponseDTO> DisableAsync(int userId, IdentityConfirmation confirmation)
     {
-        if (MfaPolicy.IsRequired((await FindUserAsync(userId)).Role))
-            throw new UnauthorizedAccessException("Your role requires two-factor authentication, so it cannot be turned off.");
+        await EnsureNotRequiredAsync(await FindUserAsync(userId));
 
+        // Before the transaction, so that rolling it back cannot erase a counted attempt or give a used code back.
         var user = await ConfirmIdentityAsync(userId, confirmation, IdentityAction.MfaDisable);
-        var mfa = await FindMfaAsync(userId);
 
-        user.MfaEnabledAt = null;
-        _mfaRepository.Remove(mfa);
-        _mfaRepository.RemoveRecoveryCodes(await _mfaRepository.GetRecoveryCodesAsync(userId));
-        await SaveAsync(user, AuditAction.MfaDisabled);
+        // Assigning a role locks the same row, so a role that arrived in the meantime is seen here.
+        await _organisationRepository.ExecuteWithUserLockAsync(userId, async () =>
+        {
+            await EnsureNotRequiredAsync(user);
+            var mfa = await FindMfaAsync(userId);
+
+            user.MfaEnabledAt = null;
+            _mfaRepository.Remove(mfa);
+            _mfaRepository.RemoveRecoveryCodes(await _mfaRepository.GetRecoveryCodesAsync(userId));
+            await SaveAsync(user, AuditAction.MfaDisabled);
+        });
         Notify(user, MfaChange.Disabled);
 
         return new MessageResponseDTO { Message = "Two-factor authentication is off." };
+    }
+
+    /// <summary>The account role or a role in any organisation can require MFA.</summary>
+    private async Task<bool> IsRequiredAsync(User user) =>
+        MfaPolicy.IsRequired(user.Role)
+        || await _organisationRepository.HasAnyRoleAsync(user.Id, OrganisationRolePolicy.RolesRequiringMfa);
+
+    private async Task EnsureNotRequiredAsync(User user)
+    {
+        if (await IsRequiredAsync(user))
+            throw new UnauthorizedAccessException("Your role requires two-factor authentication, so it cannot be turned off.");
     }
 
     /// <summary>The caller must also change the version of UserMfa, so simultaneous requests cannot leave two sets.</summary>

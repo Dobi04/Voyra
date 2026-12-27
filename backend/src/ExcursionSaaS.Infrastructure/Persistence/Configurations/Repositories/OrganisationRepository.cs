@@ -73,6 +73,9 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories
 
         public Task<int> CountOwnedByUserAsync(int ownerId) => _appDbContext.Organisations.CountAsync(o => o.OwnerId == ownerId);
 
+        public Task<bool> HasAnyRoleAsync(int userId, IReadOnlyCollection<OrganisationMemberRole> roles) =>
+            _appDbContext.OrganisationMembers.AnyAsync(m => m.MemberId == userId && roles.Contains(m.Role));
+
         public Task<Organisation?> GetOrganisationByIdAsync(int organisationId)
         {
             var organisation = _appDbContext.Organisations
@@ -235,11 +238,19 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories
 
         public Task SaveChangesAsync() => _appDbContext.SaveChangesAsync();
 
-        public async Task ExecuteWithUserLockAsync(int userId, Func<Task> action)
+        public Task ExecuteWithUserLockAsync(int userId, Func<Task> action) => ExecuteWithLocksAsync(null, userId, action);
+
+        public Task ExecuteWithOrganisationLockAsync(int organisationId, int? userId, Func<Task> action) =>
+            ExecuteWithLocksAsync(organisationId, userId, action);
+
+        private async Task ExecuteWithLocksAsync(int? organisationId, int? userId, Func<Task> action)
         {
             await using var transaction = await _appDbContext.Database.BeginTransactionAsync();
-            // Must stay the first statement: MySQL takes the snapshot for later reads only after the lock is granted.
-            await _appDbContext.Database.ExecuteSqlAsync($"SELECT `Id` FROM `User` WHERE `Id` = {userId} FOR UPDATE");
+            // The locks must stay the first statements: MySQL takes the snapshot for later reads only after they are granted.
+            if (organisationId != null)
+                await _appDbContext.Database.ExecuteSqlAsync($"SELECT `Id` FROM `Organisation` WHERE `Id` = {organisationId} FOR UPDATE");
+            if (userId != null)
+                await _appDbContext.Database.ExecuteSqlAsync($"SELECT `Id` FROM `User` WHERE `Id` = {userId} FOR UPDATE");
             await action();
             await transaction.CommitAsync();
         }

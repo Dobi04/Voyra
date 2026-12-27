@@ -41,6 +41,7 @@ services:
       Google__RedirectUri: ${Google__RedirectUri:-}
       Seed__Enabled: ${Seed__Enabled:-false}
       Seed__Password: ${Seed__Password:-}
+      Seed__MfaKey: ${Seed__MfaKey:-}
     volumes:
       # The same folder as without Docker, because the database is shared too.
       - ./backend/src/ExcursionSaaS.API/uploads:/app/uploads

@@ -1,6 +1,6 @@
 import { apiClient } from './client';
 import type { PagedResult } from '../types/paged';
-import type { JoinedOrganisation, OrganisationDetails, OrganisationMember, OrganisationPayload, OrganisationSummary } from '../types/organisation';
+import type { AssignableRole, JoinedOrganisation, OrganisationDetails, OrganisationMember, OrganisationPayload, OrganisationSummary } from '../types/organisation';
 
 export async function getTopOrganisations(count = 5): Promise<OrganisationSummary[]> {
   const response = await apiClient.get<OrganisationSummary[]>('/api/Organisation/top', { params: { count } });
@@ -66,6 +66,15 @@ export async function getOrganisationMembers(id: number, page: number, pageSize:
 
 export async function removeOrganisationMember(id: number, memberId: number): Promise<void> {
   await apiClient.delete(`/api/Organisation/${id}/members/${memberId}`);
+}
+
+export async function getAssignableRoles(id: number): Promise<AssignableRole[]> {
+  const response = await apiClient.get<AssignableRole[]>(`/api/Organisation/${id}/assignable-roles`);
+  return response.data;
+}
+
+export async function changeMemberRole(id: number, memberId: number, role: string): Promise<void> {
+  await apiClient.put(`/api/Organisation/${id}/members/${memberId}/role`, { role });
 }
 
 export async function transferOrganisation(id: number, newOwnerId: number): Promise<void> {

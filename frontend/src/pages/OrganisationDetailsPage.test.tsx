@@ -7,7 +7,7 @@ import OrganisationDetailsPage from './OrganisationDetailsPage';
 
 const details = {
   id: 5, organisationName: 'Blue  Tours', organisationLogo: '/api/uploads/logos/old.png', organisationDescription: 'About us', ownerId: 1,
-  isMember: false, myRole: null as string | null, ownerUsername: 'olga', visibility: 'Public', status: 'Active', type: 'Hiking',
+  isMember: false, myRole: null as string | null, isWaitingForMfa: false, ownerUsername: 'olga', visibility: 'Public', status: 'Active', type: 'Hiking',
   subscriptionType: 'Free', monthlyPrice: null, yearlyPrice: null, membersCount: 3, averageRating: 4.5, ratingsCount: 7,
   latitude: 44.8, longitude: 20.4, createdAt: '2026-09-05T10:00:00Z',
 };
@@ -21,6 +21,12 @@ const members = [
 const elevenMembers = [members[0], ...Array.from({ length: 10 }, (_, index) => (
   { memberId: index + 2, username: `user${index + 2}`, role: 'Participant', joinedAt: '2026-09-06T10:00:00Z' }))];
 
+const roles = [
+  { role: 'Manager', description: 'Can edit and remove.', requiresMfa: true },
+  { role: 'Driver', description: 'Marks a driver.', requiresMfa: false },
+  { role: 'Participant', description: 'Can see the members.', requiresMfa: false },
+];
+
 /** What the fake API answers. Tests change it to simulate the effect of an action. */
 let server: { details: object; members: object[] };
 
@@ -29,6 +35,7 @@ beforeEach(() => { server = { details, members }; });
 async function open(change: Partial<Record<keyof typeof details, unknown>> = {}, openAuth = vi.fn()) {
   server.details = { ...details, ...change };
   const get = vi.spyOn(apiClient, 'get').mockImplementation(async (url, config) => {
+    if (url.endsWith('/assignable-roles')) return { data: roles };
     if (!url.endsWith('/members')) return { data: server.details };
     const { page, pageSize } = config!.params as { page: number; pageSize: number };
     const { length } = server.members;
@@ -70,7 +77,7 @@ describe('what each role sees', () => {
     expect(get).toHaveBeenCalledTimes(1);
   });
 
-  it.each(['Participant', 'Driver', 'SomeNewRole'])('a member with the role %s sees the members and can only leave', async (role) => {
+  it.each(['Participant', 'Driver', 'Guide', 'Organiser', 'SomeNewRole'])('a member with the role %s sees the members and can only leave', async (role) => {
     await openAs(role);
     expect(await screen.findByText('petar')).toBeInTheDocument();
     expect(buttons()).toEqual(['Leave organisation']);
@@ -79,8 +86,29 @@ describe('what each role sees', () => {
   it('the owner can manage, and is told to transfer or delete instead of leaving', async () => {
     await openAs('Owner');
     await screen.findByText('petar');
-    expect(buttons()).toEqual(['Edit organisation', 'Remove petar', 'Remove dina', 'Transfer ownership', 'Delete organisation']);
+    expect(buttons()).toEqual(['Edit organisation', 'Change role of petar', 'Remove petar', 'Change role of dina', 'Remove dina', 'Transfer ownership', 'Delete organisation']);
     expect(screen.getByText(/The owner cannot leave. Transfer the ownership first, or delete/)).toBeInTheDocument();
+  });
+
+  it('a manager edits and removes, but not the owner and managers', async () => {
+    server.members = [...members, { memberId: 4, username: 'mina', role: 'Manager', joinedAt: '2026-09-08T10:00:00Z' }];
+    await openAs('Manager');
+    await screen.findByText('mina');
+    expect(buttons()).toEqual(['Edit organisation', 'Remove petar', 'Remove dina', 'Leave organisation']);
+    expect(screen.queryByRole('link', { name: /two-factor/ })).not.toBeInTheDocument();
+  });
+
+  it('a manager without two-factor authentication can do the same as a participant, and is told why', async () => {
+    await openAs('Manager', { isWaitingForMfa: true });
+    await screen.findByText('petar');
+    expect(buttons()).toEqual(['Leave organisation']);
+    expect(screen.getByRole('link', { name: 'Set up two-factor authentication' })).toHaveAttribute('href', '/account/mfa');
+  });
+
+  it('marks who waits for two-factor authentication when the API says so', async () => {
+    server.members = [members[0], { ...members[1], role: 'Manager', isWaitingForMfa: true }, { ...members[2], role: 'Manager' }];
+    await openAs('Owner');
+    expect(await screen.findAllByText('Waiting for two-factor authentication')).toHaveLength(1);
   });
 
   it('shows prices, but no rating and no placeholder type', async () => {
@@ -141,6 +169,20 @@ describe('editing', () => {
     expect(post).not.toHaveBeenCalled();
   });
 
+  it('a manager does not see the visibility, plan and prices, and sends them unchanged', async () => {
+    const put = vi.spyOn(apiClient, 'put').mockResolvedValue({});
+    await openAs('Manager', { visibility: 'Private', subscriptionType: 'Paid', monthlyPrice: 10.5, yearlyPrice: null });
+    await click('Edit organisation');
+
+    expect(dialog().getAllByRole('textbox').map((field) => field.id)).toEqual(['organisationName', 'organisationDescription', 'type']);
+    expect(dialog().queryByRole('combobox')).not.toBeInTheDocument();
+    expect(dialog().queryByRole('spinbutton')).not.toBeInTheDocument();
+    expect(dialog().getByText(/Only the owner can change the visibility/)).toBeInTheDocument();
+    await clickInDialog('Save changes');
+
+    await waitFor(() => expect(put.mock.lastCall![1]).toMatchObject({ visibility: 'Private', subscriptionType: 'Paid', monthlyPrice: 10.5, yearlyPrice: null }));
+  });
+
   it('uploads a new logo once, even when saving has to be repeated', async () => {
     const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: { url: '/api/uploads/logos/new.png' } });
     const put = vi.spyOn(apiClient, 'put').mockRejectedValueOnce(apiError(403, { message: 'Not allowed.' })).mockResolvedValue({});
@@ -177,6 +219,52 @@ describe('editing', () => {
     await clickInDialog('Remove');
     await clickInDialog('Save changes');
     await waitFor(() => expect(put.mock.lastCall![1]).toMatchObject({ organisationLogo: '' }));
+  });
+});
+
+describe('changing a role', () => {
+  const openDialog = async () => {
+    await openAs('Owner');
+    await userEvent.click(await screen.findByRole('button', { name: 'Change role of petar' }));
+    await dialog().findAllByRole('radio');
+  };
+
+  it('shows what each role means and saves only after a confirmation', async () => {
+    const put = vi.spyOn(apiClient, 'put').mockResolvedValue({});
+    await openDialog();
+
+    expect(dialog().getByRole('radio', { name: /Participant \(current\)/ })).toBeChecked();
+    expect(dialog().getByText('Marks a driver.')).toBeInTheDocument();
+    expect(dialog().getAllByText(/only after the member turns on two-factor/)).toHaveLength(1);
+    expect(dialog().getByRole('button', { name: 'Change role' })).toBeDisabled();
+
+    await userEvent.click(dialog().getByRole('radio', { name: /Manager/ }));
+    expect(dialog().getByText(/will change from Participant to/)).toBeInTheDocument();
+    expect(put).not.toHaveBeenCalled();
+    server.members = [members[0], { ...members[1], role: 'Manager', isWaitingForMfa: true }, members[2]];
+    await clickInDialog('Change role');
+
+    expect(await screen.findByText('Waiting for two-factor authentication')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('petar now has the role Manager.');
+    expect(put).toHaveBeenCalledWith('/api/Organisation/5/members/2/role', { role: 'Manager' });
+  });
+
+  it('stays open and says why the API refused', async () => {
+    vi.spyOn(apiClient, 'put').mockRejectedValue(apiError(429, { message: 'You can change up to 30 roles per hour.' }));
+    await openDialog();
+    await userEvent.click(dialog().getByRole('radio', { name: /Driver/ }));
+    await clickInDialog('Change role');
+    expect(await dialog().findByRole('alert')).toHaveTextContent('up to 30 roles per hour');
+  });
+
+  it('says when the roles did not load', async () => {
+    const { get } = await openAs('Owner');
+    await screen.findByText('petar');
+    get.mockRejectedValue(apiError(403, { message: 'You do not have permission.' }));
+    await click('Change role of petar');
+    expect(await dialog().findByRole('alert')).toHaveTextContent('You do not have permission.');
+    expect(dialog().getByRole('button', { name: 'Change role' })).toBeDisabled();
   });
 });
 
@@ -283,12 +371,12 @@ describe('actions that ask first', () => {
   });
 
   it('stays open and says why the API refused', async () => {
-    vi.spyOn(apiClient, 'delete').mockRejectedValue(apiError(403, { message: 'Only administrators and organisation owners can perform this action.' }));
+    vi.spyOn(apiClient, 'delete').mockRejectedValue(apiError(403, { message: 'You do not have permission to do this in this organisation.' }));
     await openAs('Owner');
     await screen.findByText('petar');
     await click('Remove petar');
     await clickInDialog('Remove member');
-    expect(await dialog().findByRole('alert')).toHaveTextContent('Only administrators and organisation owners');
+    expect(await dialog().findByRole('alert')).toHaveTextContent('You do not have permission');
   });
 
   it('keeps the focus inside, closes with Escape and returns the focus', async () => {

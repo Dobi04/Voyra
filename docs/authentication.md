@@ -217,8 +217,9 @@ password. Every change sends an email and is recorded in the audit log.
 
 - The old app works until the new one is confirmed. The recovery codes stay the same, and the other sessions are signed out.
 - New recovery codes replace all the old ones.
-- `MfaPolicy` is the only place that says which roles must use MFA. A role that is not listed there as exempt requires
+- `MfaPolicy` is the only place that says which account roles must use MFA. A role that is not listed there as exempt requires
   it. Those users cannot turn MFA off, but can replace the app. Nobody is forced to turn it on yet: see issue 30.
+- A role in an organisation can require MFA too: see [Managers and MFA](organisations.md#managers-and-mfa).
 - `GET /api/Admin/accounts-without-mfa` lists the accounts that should have MFA by the same rule. Only administrators
   can open it.
 
@@ -310,8 +311,9 @@ Limits use a fixed one-minute window per IP address: `auth` allows 10 requests a
 
 These limits are checked before authentication, so refused requests never reach the database. The user is not known
 at that point, so a limit per account cannot be another policy there. A policy on an action would also replace the
-one on its controller. Logo uploads are therefore limited per account by `LogoUploadLimitFilter`, in addition to
-`api`: see [Organisations](organisations.md#logos).
+one on its controller. Logo uploads and role changes are therefore limited per account by `LogoUploadLimitFilter` and
+`RoleChangeLimitFilter`, in addition to `api`: see [logos](organisations.md#logos) and
+[roles](organisations.md#roles-and-rights). Both use `AccountLimitFilter`.
 
 Behind a reverse proxy, every user appears to have the proxy's address until
 `ForwardedHeaders:KnownProxies` or `ForwardedHeaders:KnownNetworks` is set. The API then accepts

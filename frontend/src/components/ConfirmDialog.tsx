@@ -11,14 +11,16 @@ type Props = {
   busyLabel: string;
   errorMessage: string;
   canConfirm?: boolean;
+  /** Colours the button as a warning. */
+  isDangerous?: boolean;
   /** Closing or leaving the page after success is up to the caller. */
   onConfirm: () => Promise<void>;
   onClose: () => void;
   children: ReactNode;
 };
 
-/** Asks before an action that is hard to undo. It stays open and says why when the action fails. */
-export default function ConfirmDialog({ isDark, title, confirmLabel, busyLabel, errorMessage, canConfirm = true, onConfirm, onClose, children }: Props) {
+/** Asks before an action. It stays open and says why when the action fails. */
+export default function ConfirmDialog({ isDark, title, confirmLabel, busyLabel, errorMessage, canConfirm = true, isDangerous = true, onConfirm, onClose, children }: Props) {
   const classes = getFormClasses(isDark);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +46,7 @@ export default function ConfirmDialog({ isDark, title, confirmLabel, busyLabel, 
         {error && <p role="alert" className={classes.error}>{error}</p>}
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
           <button type="button" onClick={onClose} disabled={isBusy} className={classes.secondaryButton}>Cancel</button>
-          <button type="submit" disabled={!canConfirm || isBusy} className={classes.dangerButton}>{isBusy ? busyLabel : confirmLabel}</button>
+          <button type="submit" disabled={!canConfirm || isBusy} className={isDangerous ? classes.dangerButton : classes.primaryButton}>{isBusy ? busyLabel : confirmLabel}</button>
         </div>
       </form>
     </Dialog>

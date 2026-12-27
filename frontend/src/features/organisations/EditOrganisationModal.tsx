@@ -7,11 +7,12 @@ import OrganisationForm from './OrganisationForm';
 type Props = {
   isDark: boolean;
   organisation: OrganisationDetails;
+  canEditTerms: boolean;
   onClose: () => void;
   onSaved: () => void;
 };
 
-export default function EditOrganisationModal({ isDark, organisation, onClose, onSaved }: Props) {
+export default function EditOrganisationModal({ isDark, organisation, canEditTerms, onClose, onSaved }: Props) {
   const [isBusy, setIsBusy] = useState(false);
 
   return (
@@ -19,6 +20,7 @@ export default function EditOrganisationModal({ isDark, organisation, onClose, o
       <OrganisationForm
         isDark={isDark}
         organisation={organisation}
+        canEditTerms={canEditTerms}
         submitLabel="Save changes"
         busyLabel="Saving..."
         errorMessage="Failed to save the changes."

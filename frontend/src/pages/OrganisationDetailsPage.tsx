@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate, useOutletContext, useParams } from 'react-router-dom';
+import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { getOrganisationById, joinOrganisation } from '../api/organisations';
 import EditOrganisationModal from '../features/organisations/EditOrganisationModal';
 import OrganisationAbout from '../features/organisations/OrganisationAbout';
@@ -81,7 +81,7 @@ export default function OrganisationDetailsPage() {
   if (error) return <p role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-700">{error}</p>;
   if (!organisation) return <p className={`${classes.card} text-sm ${classes.text}`}>Loading organisation...</p>;
 
-  const permissions = getPermissions(organisation.myRole);
+  const permissions = getPermissions(organisation.myRole, organisation.isWaitingForMfa);
 
   let action;
   if (!isLogedIn) action = <button type="button" onClick={() => openAuth('login')} className={classes.primaryButton}>Log in to join organisation</button>;
@@ -92,12 +92,18 @@ export default function OrganisationDetailsPage() {
     <div className="space-y-4">
       <OrganisationHeader isDark={isDark} organisation={organisation} action={action}>
         {message && <p role="status" className={`mt-3 ${classes.success}`}>{message}</p>}
+        {organisation.isWaitingForMfa && (
+          <p className={`mt-4 rounded-xl border p-4 text-sm leading-6 ${isDark ? 'border-brand-500/30 bg-brand-500/10 text-slate-200' : 'border-brand-200 bg-brand-50 text-slate-700'}`}>
+            The role {organisation.myRole} works only with two-factor authentication. Until you turn it on, you can do the same as a participant.{' '}
+            <Link to="/account/mfa" className={classes.link}>Set up two-factor authentication</Link>
+          </p>
+        )}
         {actionError && <p role="alert" className={`mt-3 ${classes.error}`}>{actionError}</p>}
       </OrganisationHeader>
       <OrganisationAbout isDark={isDark} organisation={organisation} />
       {permissions.canViewMembers && (
         // The key reloads the list when the ownership changes, because the roles in it change too.
-        <OrganisationMembers key={`${organisation.id}-${organisation.ownerId}`} isDark={isDark} organisationId={organisation.id} canRemove={permissions.canRemoveMembers} onRemoved={() => refresh('Member removed.')} />
+        <OrganisationMembers key={`${organisation.id}-${organisation.ownerId}`} isDark={isDark} organisationId={organisation.id} permissions={permissions} onChanged={refresh} />
       )}
       {organisation.myRole && (
         <OrganisationSettings
@@ -109,7 +115,7 @@ export default function OrganisationDetailsPage() {
           onDeleted={() => navigate('/my-organisations')}
         />
       )}
-      {isEditOpen && <EditOrganisationModal isDark={isDark} organisation={organisation} onClose={() => setIsEditOpen(false)} onSaved={() => { setIsEditOpen(false); refresh('Changes saved.'); }} />}
+      {isEditOpen && <EditOrganisationModal isDark={isDark} organisation={organisation} canEditTerms={permissions.canEditTerms} onClose={() => setIsEditOpen(false)} onSaved={() => { setIsEditOpen(false); refresh('Changes saved.'); }} />}
     </div>
   );
 }

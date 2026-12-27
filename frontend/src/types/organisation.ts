@@ -12,13 +12,22 @@ export type OrganisationSummary = {
 };
 
 /** A person's place in one organisation, separate from the account role. */
-export type OrganisationRole = 'Owner' | 'Participant' | 'Driver';
+export type OrganisationRole = 'Owner' | 'Manager' | 'Organiser' | 'Guide' | 'Driver' | 'Participant';
 
 export type OrganisationMember = {
   memberId: number;
   username: string;
   role: OrganisationRole;
   joinedAt: string;
+  /** Sent only to the owner and to that member, and only when it is true. */
+  isWaitingForMfa?: true;
+};
+
+/** A role that the owner can give, with the texts for the dialog. */
+export type AssignableRole = {
+  role: string;
+  description: string;
+  requiresMfa: boolean;
 };
 
 export type OrganisationDetails = {
@@ -29,6 +38,8 @@ export type OrganisationDetails = {
   ownerId: number;
   isMember: boolean;
   myRole: OrganisationRole | null;
+  /** The current user's own role has no additional rights until they turn on two-factor authentication. */
+  isWaitingForMfa: boolean;
   ownerUsername: string;
   visibility: 'Public' | 'Private';
   status: string;

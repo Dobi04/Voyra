@@ -63,8 +63,9 @@ interfaces in `Application/Interfaces`. Controllers never use `AppDbContext` or 
 - Frontend route guards are for convenience. Every permission must be enforced by the API.
 - `Admin` is never self-assigned. Seed accounts must stay limited to the `Development` environment.
 - Every controller needs a rate-limiting policy: `auth` (10/min) or `api` (100/min).
-- Registration and resend responses are deliberately identical whether or not an account
-  exists. Login verifies a dummy hash for the same reason. Keep both behaviours.
+- Registration and resend responses are deliberately identical whether or not an account with that
+  email exists. Only a username of an existing account is reported as in use. Login verifies a dummy
+  hash for the same reason. Keep these behaviours.
 - Uploads are identified by file signature, not by name or content type.
 - Never commit or print secrets. Local ones go in `.env` and `appsettings.Development.json`,
   both ignored by Git. Add placeholders to `.env.example` when introducing a setting.

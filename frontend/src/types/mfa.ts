@@ -1,6 +1,8 @@
 export type MfaStatus = {
   enabledAt: string | null;
   isRequired: boolean;
+  /** Without a password, changes need a new Google sign-in instead. */
+  hasPassword: boolean;
   recoveryCodesLeft: number;
 };
 
@@ -10,8 +12,9 @@ export type MfaSetup = {
   expiresAt: string;
 };
 
-export type MfaConfirmation = {
-  password: string;
+/** An account without a password confirms with Google first, and the API reads that from a cookie. */
+export type IdentityConfirmation = {
+  password?: string;
   code: string;
 };
 

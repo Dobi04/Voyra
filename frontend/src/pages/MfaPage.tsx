@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
-import { Link, useOutletContext } from 'react-router-dom';
-import { createRecoveryCodes, disableMfa, getMfaStatus, startMfaReplacement, startMfaSetup } from '../api/mfa';
-import ConfirmIdentityForm from '../features/account/mfa/ConfirmIdentityForm';
+import { Link, useLocation, useNavigate, useOutletContext } from 'react-router-dom';
+import { createRecoveryCodes, disableMfa, getMfaStatus, sendMfaSetupCode, startMfaReplacement, startMfaSetup } from '../api/mfa';
+import ConfirmIdentityForm from '../features/account/ConfirmIdentityForm';
 import ConnectAppForm from '../features/account/mfa/ConnectAppForm';
 import RecoveryCodesPanel from '../features/account/mfa/RecoveryCodesPanel';
 import type { LayoutOutletContext } from '../layouts/MainLayout';
 import { formatDate } from '../lib/format';
 import { getErrorMessage } from '../lib/http';
 import { getFormClasses } from '../lib/themeClasses';
-import type { MfaConfirmation, MfaSetup, MfaStatus } from '../types/mfa';
+import type { GoogleAction, GoogleLocationState } from '../types/google';
+import type { IdentityConfirmation, MfaSetup, MfaStatus } from '../types/mfa';
 
 type Action = 'enable' | 'replace' | 'recovery-codes' | 'disable';
 
@@ -18,11 +19,18 @@ type Step =
   | { name: 'app'; setup: MfaSetup }
   | { name: 'codes'; codes: string[] };
 
+const googleActions: Record<Action, GoogleAction> = {
+  enable: 'MfaSetup',
+  replace: 'MfaReplaceApp',
+  'recovery-codes': 'MfaNewRecoveryCodes',
+  disable: 'MfaDisable',
+};
+
 const identityTexts: Record<Action, { title: string; description: string; submit: string }> = {
-  enable: { title: 'Confirm your identity', description: 'Enter your password, then the code that we send to your email address.', submit: 'Continue' },
+  enable: { title: 'Confirm your identity', description: 'This also needs the code that we send to your email address.', submit: 'Continue' },
   replace: { title: 'Replace the authenticator app', description: 'The current app keeps working until the new one is confirmed. Lost your phone? Use a recovery code.', submit: 'Continue' },
   'recovery-codes': { title: 'Create new recovery codes', description: 'The old codes will stop working.', submit: 'Create codes' },
-  disable: { title: 'Turn off two-factor authentication', description: 'Your account will be protected by your password only.', submit: 'Turn off' },
+  disable: { title: 'Turn off two-factor authentication', description: 'Logging in will no longer need a code from your phone.', submit: 'Turn off' },
 };
 
 /** Turns two-factor authentication on and off, and manages the app and recovery codes. */
@@ -31,7 +39,13 @@ export default function MfaPage() {
   const isDark = outletContext?.theme === 'dark';
   const classes = getFormClasses(isDark);
   const [status, setStatus] = useState<MfaStatus | null>(null);
-  const [step, setStep] = useState<Step>({ name: 'overview' });
+  // Set after a return from Google, which confirmed one action. The API checks it again.
+  const navigate = useNavigate();
+  const confirmedAction = (useLocation().state as GoogleLocationState)?.confirmedAction;
+  const [step, setStep] = useState<Step>(() => {
+    const action = (Object.keys(googleActions) as Action[]).find((key) => googleActions[key] === confirmedAction);
+    return action ? { name: 'identity', action } : { name: 'overview' };
+  });
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
@@ -56,11 +70,13 @@ export default function MfaPage() {
     setStep({ name: 'identity', action });
   };
 
-  const confirmIdentity = async (action: Action, data: MfaConfirmation) => {
+  const confirmIdentity = async (action: Action, data: IdentityConfirmation) => {
     if (action === 'enable') setStep({ name: 'app', setup: await startMfaSetup(data) });
     else if (action === 'replace') setStep({ name: 'app', setup: await startMfaReplacement(data) });
     else if (action === 'recovery-codes') setStep({ name: 'codes', codes: await createRecoveryCodes(data) });
     else await finish(await disableMfa(data));
+    // The Google confirmation works once, so the next action must ask for a new one.
+    if (confirmedAction) void navigate('.', { replace: true, state: null });
   };
 
   const handleAppConfirmed = async (codes: string[]) => {
@@ -84,7 +100,7 @@ export default function MfaPage() {
           <span className={classes.badge}>{isOn ? 'On' : 'Off'}</span>
         </div>
         <p className={`mt-3 text-sm leading-6 ${classes.text}`}>
-          Logging in needs your password and a code from an app on your phone, so a stolen password is not enough.
+          Logging in also needs a code from an app on your phone, so a stolen password or Google account is not enough.
         </p>
       </div>
 
@@ -119,6 +135,8 @@ export default function MfaPage() {
               key={step.action}
               isDark={isDark}
               codeSource={step.action === 'enable' ? 'email' : 'app'}
+              onSendCode={sendMfaSetupCode}
+              google={status.hasPassword ? undefined : { action: googleActions[step.action], isConfirmed: confirmedAction === googleActions[step.action] }}
               submitLabel={identityTexts[step.action].submit}
               isDangerous={step.action === 'disable'}
               onSubmit={(data) => confirmIdentity(step.action, data)}

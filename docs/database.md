@@ -11,6 +11,8 @@ Code: `AppDbContext`, `Persistence/Configurations`, `Migrations`, `docker/`.
 | `UserCode` | Hashed single-use codes sent by email, one per user and purpose | Yes |
 | `UserMfa` | Encrypted keys of authenticator apps, and the attempt count | Yes |
 | `MfaRecoveryCode` | Hashed single-use recovery codes | Yes |
+| `UserPasswordAttempt` | Wrong passwords when connecting Google to an account | Yes |
+| `UsedGoogleTicket` | Used single-use cookies of the Google sign-in, until they expire | Yes |
 | `Organisation`, `OrganisationMember` | Organisations and membership | Yes |
 | `AuditLog` | History of changes and sign-ins | Yes |
 | `Notification` | Messages to members | Only counts unread ones |
@@ -18,6 +20,9 @@ Code: `AppDbContext`, `Persistence/Configurations`, `Migrations`, `docker/`.
 
 Deleting a user is blocked while they own an organisation or event. Deleting an organisation also
 deletes its members, events and notifications.
+
+`User.PasswordHash` is empty for accounts created with Google. `CK_User_HasSignInMethod` refuses a user with neither a
+password nor a Google ID.
 
 ## Enums
 
@@ -46,6 +51,17 @@ are still the original Serbian ones. This is intentional: databases record those
 
 Rolling back `AddTwoFactorAuthentication` deletes all authenticator keys and recovery codes, so every account would be
 protected by its password only.
+
+Rolling back `AddGoogleSignIn` stops with an error that names
+`CK_Rollback_stopped_accounts_without_a_password_exist` when an account has no password. Nothing has changed at that point.
+The previous version needs a password for everyone, and an empty or known one would open the account to others. First ask
+those users to add one with "Forgot password?", or delete the accounts deliberately. Find them with:
+
+```sql
+SELECT `Id`, `Username`, `Email` FROM `User` WHERE `PasswordHash` IS NULL;
+```
+
+A successful rollback disconnects Google from all accounts.
 
 ## Local Docker setup
 

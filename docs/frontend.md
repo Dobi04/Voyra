@@ -10,8 +10,10 @@ passes `theme` and `openAuth` to pages through the router's outlet context.
 | Route | Access |
 | --- | --- |
 | `/`, `/organisations`, `/organisations/:id` | Everyone |
-| `/organisations/:id/workspace`, `/my-organisations`, `/joined-organisations`, `/payments`, `/account`, `/account/mfa` | Signed in |
+| `/my-organisations`, `/joined-organisations`, `/payments`, `/account`, `/account/mfa` | Signed in |
 | `/admin`, `/admin/mfa` | Admin |
+
+`/organisations/:id/workspace` is an old address that redirects to `/organisations/:id`.
 
 `ProtectedRoute.tsx` enforces access and `navigation.ts` decides which links are shown. Change
 them together. They only improve the interface: the API enforces permissions.
@@ -32,6 +34,11 @@ An API endpoint should therefore return 403, not 401, when a signed-in user lack
 
 `useAuth` accepts only the roles `User` and `Admin`. A browser may still store the removed `Owner` role, which counts
 as signed out until `/api/Auth/me` answers and corrects the stored values.
+
+## Dialogs
+
+`Dialog` closes with Escape, keeps the focus inside and cannot be closed while `isBusy`. `ConfirmDialog` builds on it
+for actions that are hard to undo: it runs the request and shows why it failed.
 
 ## Loading data
 

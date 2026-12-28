@@ -35,6 +35,10 @@ services:
       Smtp__Password: ${Smtp__Password:-}
       Smtp__From: ${Smtp__From:-${Smtp__Username:-}}
       Smtp__EnableSsl: ${Smtp__EnableSsl:-true}
+      # The address in links in emails.
+      App__PublicUrl: ${App__PublicUrl:-http://localhost:${APP_PORT:-8080}}
+      # With false, the job that permanently deletes accounts and old audit entries does not run.
+      AccountMaintenance__Enabled: ${AccountMaintenance__Enabled:-true}
       # All three or none. Without them, the Google buttons are hidden.
       Google__ClientId: ${Google__ClientId:-}
       Google__ClientSecret: ${Google__ClientSecret:-}

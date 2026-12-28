@@ -64,6 +64,7 @@ namespace ExcursionSaaS.Application.Services
         public async Task<List<JoinedOrganisationDTO>> GetJoinedOrganisationsAsync(int requesterId)
         {
             var memberships = await _organisationRepository.GetMembershipsByUserAsync(requesterId);
+            var isWaitingForMfa = memberships.Any(m => OrganisationRolePolicy.For(m.Role).RequiresMfa) && !await HasMfaAsync(requesterId);
             var unreadNotificationsCount = await _notificationRepository.GetUnreadNotificationCountsForUserAsync(requesterId);
 
             return memberships.Select(m => new JoinedOrganisationDTO
@@ -77,6 +78,7 @@ namespace ExcursionSaaS.Application.Services
                 SubscriptionType = m.SubscriptionType.ToString(),
                 PaymentStatus = m.PaymentStatus.ToString(),
                 MyRole = m.Role.ToString(),
+                IsWaitingForMfa = isWaitingForMfa && OrganisationRolePolicy.For(m.Role).RequiresMfa,
                 JoinedAt = m.JoinedAt,
                 SuspendedUntil = m.SuspendedUntil?.AsUtc(),
                 MemberCount = m.MemberCount,
@@ -90,15 +92,15 @@ namespace ExcursionSaaS.Application.Services
             return owned.Select(ToSummaryDTO).ToList();
         }
 
-        public async Task<List<OrganisationSummaryDTO>> GetTopOrganisationsAsync(double? latitude, double? longitude, int count = 10)
+        public async Task<List<OrganisationSummaryDTO>> GetTopOrganisationsAsync(double? latitude, double? longitude, int count, int requesterId)
         {
             if (latitude.HasValue && longitude.HasValue)
             {
                 var topOrganisations = await _organisationRepository.GetPublicActiveByCordinatesAsync(latitude.Value, longitude.Value, count);
-                return topOrganisations.Select(ToSummaryDTO).ToList();
+                return await ToMarkedSummariesAsync(topOrganisations, requesterId);
             }
             var top = await _organisationRepository.GetTopByPopularityAsync(count);
-            return top.Select(ToSummaryDTO).ToList();
+            return await ToMarkedSummariesAsync(top, requesterId);
         }
 
         public async Task<OrganisationDetailsDTO> GetOrganisationByIdAsync(int organisationId, int requesterId)
@@ -208,7 +210,7 @@ namespace ExcursionSaaS.Application.Services
             return emails;
         }
 
-        public async Task<PagedResponseDTO<OrganisationSummaryDTO>> GetOrganisationsAsync(OrganisationFilterDTO filter)
+        public async Task<PagedResponseDTO<OrganisationSummaryDTO>> GetOrganisationsAsync(OrganisationFilterDTO filter, int requesterId)
         {
             var page = Math.Clamp(filter.Page, 1, PaginationConstants.MaxPage);
             var pageSize = filter.PageSize <= 0 ? 20 : Math.Clamp(filter.PageSize, 1, 100);
@@ -217,7 +219,7 @@ namespace ExcursionSaaS.Application.Services
 
             return new PagedResponseDTO<OrganisationSummaryDTO>
             {
-                Items = result.Items.Select(ToSummaryDTO).ToList(),
+                Items = await ToMarkedSummariesAsync(result.Items, requesterId),
                 TotalCount = result.TotalCount,
                 Page = page,
                 PageSize = pageSize,
@@ -577,6 +579,20 @@ namespace ExcursionSaaS.Application.Services
         #endregion
 
         #region DTO Conversion Methods
+        /// <summary>Marks the organisations where the requester's own role waits for MFA. Visitors have the ID 0 and no roles.</summary>
+        private async Task<List<OrganisationSummaryDTO>> ToMarkedSummariesAsync(List<OrganisationSummaryProjectionDTO> organisations, int requesterId)
+        {
+            var summaries = organisations.Select(ToSummaryDTO).ToList();
+            if (requesterId == 0 || summaries.Count == 0)
+                return summaries;
+
+            var withRole = await _organisationRepository.FindWithRoleAsync(requesterId, OrganisationRolePolicy.RolesRequiringMfa, summaries.Select(s => s.Id).ToList());
+            if (withRole.Count > 0 && !await HasMfaAsync(requesterId))
+                foreach (var summary in summaries.Where(s => withRole.Contains(s.Id)))
+                    summary.IsWaitingForMfa = true;
+            return summaries;
+        }
+
         private static OrganisationSummaryDTO ToSummaryDTO(OrganisationSummaryProjectionDTO organisation)
         {
             return new OrganisationSummaryDTO

@@ -29,7 +29,7 @@ namespace ExcursionSaaS.API.Controllers
         [HttpGet]
         public async Task<IActionResult> GetOrganisatnions([FromQuery] OrganisationFilterDTO filter)
         {
-            var organisations = await _organisationService.GetOrganisationsAsync(filter);
+            var organisations = await _organisationService.GetOrganisationsAsync(filter, GetOptionalUserId());
             return Ok(organisations);
         }
 
@@ -41,7 +41,7 @@ namespace ExcursionSaaS.API.Controllers
                 count = 10; // Default to 10 if the count is invalid
             }
 
-            var organisations = await _organisationService.GetTopOrganisationsAsync(latitude, longitude, count);
+            var organisations = await _organisationService.GetTopOrganisationsAsync(latitude, longitude, count, GetOptionalUserId());
             return Ok(organisations);
         }
 

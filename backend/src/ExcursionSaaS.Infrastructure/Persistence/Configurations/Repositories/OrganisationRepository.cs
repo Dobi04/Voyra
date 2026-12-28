@@ -79,6 +79,12 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories
             (roles.Contains(OrganisationMemberRole.Owner) && await _appDbContext.Organisations.AnyAsync(o => o.OwnerId == userId))
             || await _appDbContext.OrganisationMembers.AnyAsync(m => m.MemberId == userId && roles.Contains(m.Role));
 
+        public Task<List<int>> FindWithRoleAsync(int userId, IReadOnlyCollection<OrganisationMemberRole> roles, IReadOnlyCollection<int> organisationIds) =>
+            _appDbContext.OrganisationMembers
+                .Where(m => m.MemberId == userId && roles.Contains(m.Role) && organisationIds.Contains(m.OrganisationId))
+                .Select(m => m.OrganisationId)
+                .ToListAsync();
+
         public Task<Organisation?> GetOrganisationByIdAsync(int organisationId)
         {
             var organisation = _appDbContext.Organisations

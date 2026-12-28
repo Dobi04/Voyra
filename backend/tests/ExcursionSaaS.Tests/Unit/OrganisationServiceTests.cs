@@ -572,7 +572,7 @@ public class OrganisationServiceTests
         _organisations.GetPagedAsync(null, null, expectedPage, expectedSize)
             .Returns((new List<OrganisationSummaryProjectionDTO>(), 101));
 
-        var result = await _service.GetOrganisationsAsync(new OrganisationFilterDTO { Page = page, PageSize = size });
+        var result = await _service.GetOrganisationsAsync(new OrganisationFilterDTO { Page = page, PageSize = size }, requesterId: 0);
 
         Assert.Equal((expectedPage, expectedSize), (result.Page, result.PageSize));
         Assert.Equal((int)Math.Ceiling(101d / expectedSize), result.TotalPages);

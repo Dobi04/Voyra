@@ -3,6 +3,7 @@ using ExcursionSaaS.Domain.Entities;
 using ExcursionSaaS.Domain.Enums.Organisations;
 using ExcursionSaaS.Domain.Enums.Users;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using OtpNet;
 
 namespace ExcursionSaaS.Infrastructure.Persistence
@@ -15,7 +16,9 @@ namespace ExcursionSaaS.Infrastructure.Persistence
     {
         #region Constants and Constructor
         public const string AdminUsername = "seed-admin";
+        public const string AdminWithoutMfaUsername = "seed-admin-no-mfa";
         public const string OwnerUsername = "seed-owner";
+        public const string OwnerWithoutMfaUsername = "seed-owner-no-mfa";
         public const string UserUsername = "seed-user";
         public const string DriverUsername = "seed-driver";
         public const string ManagerUsername = "seed-manager";
@@ -26,6 +29,7 @@ namespace ExcursionSaaS.Infrastructure.Persistence
         public const string FreeOrganisationName = "Seed Free Tours";
         public const string PaidOrganisationName = "Seed Paid Tours";
         public const string PrivateOrganisationName = "Seed Private Club";
+        public const string BlockedOwnerOrganisationName = "Seed Blocked Tours";
 
         private const int MinPasswordLength = 8;
         private const int MinMfaKeyBytes = 16;
@@ -33,28 +37,35 @@ namespace ExcursionSaaS.Infrastructure.Persistence
         private readonly AppDbContext _dbContext;
         private readonly IPasswordHasher _passwordHasher;
         private readonly ISecretProtector _secretProtector;
+        private readonly ILogger<DevelopmentDataSeeder> _logger;
 
-        public DevelopmentDataSeeder(AppDbContext dbContext, IPasswordHasher passwordHasher, ISecretProtector secretProtector)
+        public DevelopmentDataSeeder(AppDbContext dbContext, IPasswordHasher passwordHasher, ISecretProtector secretProtector, ILogger<DevelopmentDataSeeder> logger)
         {
             _dbContext = dbContext;
             _passwordHasher = passwordHasher;
             _secretProtector = secretProtector;
+            _logger = logger;
         }
         #endregion
 
         #region Seeding
         /// <param name="mfaKey">
-        /// The key that seed-manager uses in an authenticator app. Without it, that account waits for MFA like the other one.
+        /// The key that seed-admin, seed-owner and seed-manager use in an authenticator app. Without it, the first two can only
+        /// set up MFA, and the third one has no rights, like the accounts with "no-mfa" in the name.
         /// </param>
         public async Task SeedAsync(string? password, string? mfaKey = null, CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(password) || password.Length < MinPasswordLength)
                 throw new InvalidOperationException($"Seed:Password must have at least {MinPasswordLength} characters.");
             var mfaSecret = ParseMfaKey(mfaKey);
+            if (mfaSecret == null)
+                _logger.LogWarning("Seed:MfaKey is empty, so {Admin} and {Owner} can only set up two-factor authentication. See docs/testing.md.", AdminUsername, OwnerUsername);
 
             await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
 
-            await EnsureUserAsync(AdminUsername, "Admin", Roles.Admin, password, cancellationToken);
+            var admin = await EnsureUserAsync(AdminUsername, "Admin", Roles.Admin, password, cancellationToken);
+            await EnsureUserAsync(AdminWithoutMfaUsername, "Admin", Roles.Admin, password, cancellationToken);
+            var ownerWithoutMfa = await EnsureUserAsync(OwnerWithoutMfaUsername, "Owner", Roles.User, password, cancellationToken);
             var owner = await EnsureUserAsync(OwnerUsername, "Owner", Roles.User, password, cancellationToken);
             var user = await EnsureUserAsync(UserUsername, "User", Roles.User, password, cancellationToken);
             var driver = await EnsureUserAsync(DriverUsername, "Driver", Roles.User, password, cancellationToken);
@@ -68,7 +79,8 @@ namespace ExcursionSaaS.Infrastructure.Persistence
             };
             var newUsers = _dbContext.ChangeTracker.Entries<User>().Where(e => e.State == EntityState.Added).Select(e => e.Entity).ToHashSet();
             await _dbContext.SaveChangesAsync(cancellationToken);
-            await EnsureMfaAsync(manager, mfaSecret, cancellationToken);
+            foreach (var account in new[] { admin, owner, manager })
+                await EnsureMfaAsync(account, mfaSecret, cancellationToken);
 
             var isFreeOrganisationNew = await EnsureOrganisationAsync(new Organisation
             {
@@ -107,6 +119,15 @@ namespace ExcursionSaaS.Infrastructure.Persistence
                 Visibility = OrganisationVisibility.Private,
                 SubscriptionType = OrganisationSubscriptionType.Free
             }, owner, cancellationToken);
+
+            await EnsureOrganisationAsync(new Organisation
+            {
+                OrganisationName = BlockedOwnerOrganisationName,
+                OrganisationDescription = "Public and free. Its owner has no two-factor authentication, so they can only set it up.",
+                Type = "Hiking",
+                Visibility = OrganisationVisibility.Public,
+                SubscriptionType = OrganisationSubscriptionType.Free
+            }, ownerWithoutMfa, cancellationToken);
             await _dbContext.SaveChangesAsync(cancellationToken);
 
             // Databases that were seeded before these roles existed get them too. An existing organisation gets
@@ -167,11 +188,17 @@ namespace ExcursionSaaS.Infrastructure.Persistence
         /// <summary>Works also when the key is added to the settings after the account was created.</summary>
         private async Task EnsureMfaAsync(User user, byte[]? secret, CancellationToken cancellationToken)
         {
-            if (secret == null || user.MfaEnabledAt != null || await _dbContext.UserMfas.AnyAsync(m => m.UserId == user.Id, cancellationToken))
+            if (secret == null || user.MfaEnabledAt != null)
                 return;
 
+            // The row exists already when someone started the setup by hand and did not finish it.
+            var mfa = await _dbContext.UserMfas.FirstOrDefaultAsync(m => m.UserId == user.Id, cancellationToken);
+            if (mfa == null)
+                _dbContext.UserMfas.Add(mfa = new UserMfa { UserId = user.Id });
+            mfa.Secret = _secretProtector.Protect(secret, user.Id);
+            mfa.PendingSecret = null;
+            mfa.PendingExpiresAt = null;
             user.MfaEnabledAt = DateTime.UtcNow;
-            _dbContext.UserMfas.Add(new UserMfa { UserId = user.Id, Secret = _secretProtector.Protect(secret, user.Id) });
             await _dbContext.SaveChangesAsync(cancellationToken);
         }
 

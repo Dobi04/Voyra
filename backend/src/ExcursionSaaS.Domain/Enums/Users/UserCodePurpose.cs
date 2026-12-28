@@ -6,6 +6,7 @@ namespace ExcursionSaaS.Domain.Enums.Users
         PasswordReset = 0,
         MfaSetup = 1,
         GoogleConnect = 2,
-        GoogleDisconnect = 3
+        GoogleDisconnect = 3,
+        AccountDelete = 4
     }
 }

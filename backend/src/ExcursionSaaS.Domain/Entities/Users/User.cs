@@ -20,6 +20,10 @@ namespace ExcursionSaaS.Domain.Entities
         public int SessionVersion { get; set; }
         // When MFA was turned on. Empty while it is off or its setup is not finished.
         public DateTime? MfaEnabledAt { get; set; }
+        // When the user deleted the account. It is hidden and unusable from then on, but can be restored until DeletionDueAt.
+        public DateTime? DeactivatedAt { get; set; }
+        // When the data is deleted permanently. Stored, because the user was told this date.
+        public DateTime? DeletionDueAt { get; set; }
         public bool isEmailVerified { get; set; } = false;
     }
 }

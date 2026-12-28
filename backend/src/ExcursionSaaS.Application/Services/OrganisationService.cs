@@ -258,7 +258,8 @@ namespace ExcursionSaaS.Application.Services
             // account that is being deleted cannot get an organisation that nobody would take over.
             await _organisationRepository.ExecuteWithUserLockAsync(requesterId, async () =>
             {
-                await EnsureActiveAccountAsync(requesterId);
+                if (!OrganisationRolePolicy.CanBecomeOwner(await EnsureActiveAccountAsync(requesterId)))
+                    throw new InvalidOperationException("Owners need two-factor authentication. Turn it on, and then create the organisation.");
                 if (requesterRole != Roles.Admin && await _organisationRepository.CountOwnedByUserAsync(requesterId) >= MaxOwnedOrganisations)
                     throw new InvalidOperationException(
                         $"You can own up to {MaxOwnedOrganisations} organisations. Delete one or transfer its ownership before creating another.");
@@ -339,6 +340,10 @@ namespace ExcursionSaaS.Application.Services
                 if (organisation.Members.All(m => m.MemberId != newOwnerId)
                     || await _userRepository.FindByIdAsync(newOwnerId) is not { DeactivatedAt: null } newOwner)
                     throw new InvalidOperationException(NotAMemberMessage);
+                // The transfer is immediate, so without this check it would lock the member out without their consent.
+                if (!OrganisationRolePolicy.CanBecomeOwner(newOwner))
+                    throw new InvalidOperationException(
+                        "This member cannot become the owner yet, because owners need two-factor authentication. Ask them to turn it on, and then try again.");
 
                 await _auditLogRepository.AddAsync(new AuditActor(requesterId, _currentUserService.Username ?? string.Empty, _currentUserService.IpAddress)
                     .Entry(nameof(Organisation), organisation.Id, AuditAction.OwnershipTransferred, DateTime.UtcNow,
@@ -346,7 +351,7 @@ namespace ExcursionSaaS.Application.Services
                 OwnershipTransferProcess.ChangeOwner(organisation, newOwnerId);
 
                 email = new QueuedEmail(newOwner.Email, OwnershipReceivedEmail.Subject, OwnershipReceivedEmail.BuildHtml(newOwner.Name,
-                    organisation.OrganisationName, hasMfa: newOwner.MfaEnabledAt != null, _links.To($"/organisations/{organisation.Id}")));
+                    organisation.OrganisationName, _links.To($"/organisations/{organisation.Id}")));
             });
 
             // Only after the change is saved.
@@ -526,11 +531,10 @@ namespace ExcursionSaaS.Application.Services
         }
 
         /// <summary>The session was valid when the request started, but the account may have been deleted since. Call it while the user is locked.</summary>
-        private async Task EnsureActiveAccountAsync(int userId)
-        {
-            if (await _userRepository.FindByIdAsync(userId) is not { DeactivatedAt: null })
-                throw new UnauthorizedAccessException("This account is no longer active.");
-        }
+        private async Task<User> EnsureActiveAccountAsync(int userId) =>
+            await _userRepository.FindByIdAsync(userId) is { DeactivatedAt: null } user
+                ? user
+                : throw new UnauthorizedAccessException("This account is no longer active.");
 
         /// <summary>Accepts only the name of a value, never its number.</summary>
         private static T? ParseName<T>(string? text) where T : struct, Enum

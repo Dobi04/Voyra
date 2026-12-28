@@ -94,7 +94,7 @@ public class OwnershipTransferProcess : IOwnershipTransferProcess
         await _repository.SaveChangesAsync();
 
         emails.Add(new QueuedEmail(candidate.Email, OwnershipOfferEmail.Subject(isReminder: false), OwnershipOfferEmail.BuildHtml(
-            isReminder: false, candidate.Name, organisation.OrganisationName, offer.ExpiresAt, _links.To(OwnershipOfferEmail.Page))));
+            isReminder: false, candidate.Name, organisation.OrganisationName, offer.ExpiresAt, !OrganisationRolePolicy.CanBecomeOwner(candidate), _links.To(OwnershipOfferEmail.Page))));
         return true;
     }
 
@@ -109,7 +109,7 @@ public class OwnershipTransferProcess : IOwnershipTransferProcess
 
         var candidate = offer.Candidate;
         emails.Add(new QueuedEmail(candidate.Email, OwnershipReceivedEmail.Subject, OwnershipReceivedEmail.BuildHtml(
-            candidate.Name, organisation.OrganisationName, hasMfa: candidate.MfaEnabledAt != null, _links.To($"/organisations/{organisation.Id}"))));
+            candidate.Name, organisation.OrganisationName, _links.To($"/organisations/{organisation.Id}"))));
         await NotifyAvailableAsync(organisation, emails, exceptUserId: candidate.Id);
     }
 

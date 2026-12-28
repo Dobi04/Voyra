@@ -84,7 +84,7 @@ public class AccountMaintenanceService : IAccountMaintenanceService
             return;
 
         _emailQueue.Enqueue(new QueuedEmail(offer.Candidate.Email, OwnershipOfferEmail.Subject(isReminder: true), OwnershipOfferEmail.BuildHtml(
-            isReminder: true, offer.Candidate.Name, offer.Organisation.OrganisationName, offer.ExpiresAt, _links.To(OwnershipOfferEmail.Page))));
+            isReminder: true, offer.Candidate.Name, offer.Organisation.OrganisationName, offer.ExpiresAt, !OrganisationRolePolicy.CanBecomeOwner(offer.Candidate), _links.To(OwnershipOfferEmail.Page))));
     }
     #endregion
 

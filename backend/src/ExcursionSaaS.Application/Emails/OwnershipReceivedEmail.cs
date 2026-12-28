@@ -7,7 +7,7 @@ public static class OwnershipReceivedEmail
 {
     public const string Subject = "You are now the owner of an organisation";
 
-    public static string BuildHtml(string name, string organisationName, bool hasMfa, string? url)
+    public static string BuildHtml(string name, string organisationName, string? url)
     {
         var intro = $"You are now the owner of {WebUtility.HtmlEncode(organisationName)}.";
         return EmailLayout.Build(
@@ -16,8 +16,7 @@ public static class OwnershipReceivedEmail
             title: Subject,
             name,
             intro,
-            note: "You can edit the organisation, manage its members and their roles, and transfer or delete it."
-                + (hasMfa ? string.Empty : "<br><br>Owners should protect their accounts with two-factor authentication. You can turn it on on the My account page."),
+            note: "You can edit the organisation, manage its members and their roles, and transfer or delete it.",
             footer: "If you did not expect this, you can transfer the ownership to another member.",
             button: new EmailButton(url, "Open the organisation"));
     }

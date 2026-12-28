@@ -1,3 +1,4 @@
+using ExcursionSaaS.Domain.Entities;
 using ExcursionSaaS.Domain.Enums.Organisations;
 
 namespace ExcursionSaaS.Application.Services;
@@ -119,6 +120,9 @@ public static class OrganisationRolePolicy
     /// <summary>A role without a decision gets no rights and requires MFA, so forgetting to add one is safe.</summary>
     public static OrganisationRoleRules For(OrganisationMemberRole role) =>
         Rules.TryGetValue(role, out var rules) ? rules : Participant with { Mfa = MfaRequirement.ForRights };
+
+    /// <summary>Checked before someone becomes an owner in any way, so that nobody is locked out by it.</summary>
+    public static bool CanBecomeOwner(User user) => user.MfaEnabledAt != null || !For(OrganisationMemberRole.Owner).RequiresMfa;
 
     /// <summary>What the role allows right now. A role that waits for MFA counts as a participant.</summary>
     public static OrganisationRoleRules GetEffective(OrganisationMemberRole role, bool hasMfa)

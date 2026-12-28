@@ -12,6 +12,7 @@ public class OwnershipOfferService : IOwnershipOfferService
 {
     #region Constants and Constructor
     public const string NotFoundMessage = "This offer does not exist.";
+    public const string MfaRequiredMessage = "Owners need two-factor authentication. Turn it on, and then accept the offer.";
     public const string ClosedMessage = "This offer is no longer open.";
 
     private readonly IOwnershipRepository _repository;
@@ -59,6 +60,8 @@ public class OwnershipOfferService : IOwnershipOfferService
     {
         if (!OwnershipTransferProcess.CanTakeOver(offer, organisation, offer.Candidate))
             throw new InvalidOperationException(ClosedMessage);
+        if (!OrganisationRolePolicy.CanBecomeOwner(offer.Candidate))
+            throw new InvalidOperationException(MfaRequiredMessage);
         await _process.AcceptAsync(offer, organisation, actor, emails);
     });
 

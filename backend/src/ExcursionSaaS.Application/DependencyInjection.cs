@@ -32,6 +32,7 @@ namespace ExcursionSaaS.Application
             services.AddScoped<IOwnershipTransferProcess, OwnershipTransferProcess>();
             services.AddScoped<IAccountDeletionService, AccountDeletionService>();
             services.AddScoped<IAccountRestoreService, AccountRestoreService>();
+            services.AddScoped<IAccountMaintenanceService, AccountMaintenanceService>();
             services.AddSingleton(TimeProvider.System);
             services.AddScoped<IAuditLogServices, AuditLogService>();
             services.AddScoped<ILogoService, LogoService>();

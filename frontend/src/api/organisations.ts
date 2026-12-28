@@ -77,7 +77,8 @@ export async function changeMemberRole(id: number, memberId: number, role: strin
   await apiClient.put(`/api/Organisation/${id}/members/${memberId}/role`, { role });
 }
 
-export async function transferOrganisation(id: number, newOwnerId: number): Promise<void> {
+/** Only makes an offer. The member must accept it. */
+export async function offerOrganisation(id: number, newOwnerId: number): Promise<void> {
   await apiClient.post(`/api/Organisation/${id}/promote/${newOwnerId}`);
 }
 

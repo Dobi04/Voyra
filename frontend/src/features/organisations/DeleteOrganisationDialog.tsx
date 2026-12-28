@@ -33,7 +33,7 @@ export default function DeleteOrganisationDialog({ isDark, organisation, onClose
           <li>all memberships ({organisation.membersCount}), including yours</li>
           <li>all its excursions and notifications</li>
         </ul>
-        <p className={`mt-3 font-semibold ${classes.title}`}>This cannot be undone. To keep the organisation, transfer it to another member instead.</p>
+        <p className={`mt-3 font-semibold ${classes.title}`}>This cannot be undone. To keep the organisation, offer it to another member instead.</p>
       </div>
       <div>
         <label htmlFor="deleteName" className={classes.label}>Type <strong className={`wrap-anywhere ${classes.title}`}>{name}</strong> to confirm</label>

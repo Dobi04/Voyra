@@ -364,7 +364,7 @@ public class OwnershipOfferApiTests(ApiFactory api) : AccountDeletionTestBase(ap
         await Refused(HttpStatusCode.Forbidden, memberBrowser);
         foreach (var browser in new[] { adminBrowser, adminMember })
         {
-            await AssertStatus(Conflict, browser.Post($"/api/Organisation/{id}/promote/{member.Id}"));
+            await AssertStatus(HttpStatusCode.Forbidden, browser.Post($"/api/Organisation/{id}/promote/{member.Id}"));
             await AssertStatus(Conflict, browser.Send(HttpMethod.Delete, $"/api/Organisation/{id}", null));
         }
         await AssertStatus(Conflict, memberBrowser.Post($"/api/Organisation/{id}/join"));
@@ -480,44 +480,6 @@ public class OwnershipOfferApiTests(ApiFactory api) : AccountDeletionTestBase(ap
         await RunJob();
         await AssertStatus(NoContent, Accept(team.Organiser.Browser, await PendingOffer(team.Id)));
         Assert.Equal(team.Organiser.User.Id, await OwnerOf(team.Id));
-    }
-    #endregion
-
-    #region Manual transfer
-    [MySqlFact]
-    public async Task A_manual_transfer_is_immediate_audited_and_tells_the_new_owner()
-    {
-        var (owner, browser) = await SignInNew(hasMfa: true);
-        var (next, _) = await SignInNew(hasMfa: true);
-        var id = await CreateOrganisation(owner, "Public", (next, Participant));
-
-        await AssertStatus(Ok, browser.Post($"/api/Organisation/{id}/promote/{next.Id}"));
-
-        Assert.Equal(next.Id, await OwnerOf(id));
-        await AssertAudit(id, AuditAction.OwnershipTransferred, "User");
-        await Api.Email.WaitForSubjectAsync(next.Email, ReceivedSubject);
-    }
-
-    [MySqlFact]
-    public async Task A_transfer_that_started_before_the_new_owner_deleted_the_account_is_refused()
-    {
-        var (owner, browser) = await SignInNew(hasMfa: true);
-        var (next, _) = await SignInNew(hasMfa: true);
-        var id = await CreateOrganisation(owner, "Public", (next, Participant));
-        Task<HttpResponseMessage> transfer = null!;
-        await Api.WithDbAsync(async db =>
-        {
-            await using var transaction = await db.Database.BeginTransactionAsync();
-            await db.Database.ExecuteSqlAsync($"SELECT `Id` FROM `User` WHERE `Id` = {next.Id} FOR UPDATE");
-            transfer = Task.Run(() => browser.Post($"/api/Organisation/{id}/promote/{next.Id}"));
-            await WaitForBlockedRequest(db);
-            await db.Users.Where(u => u.Id == next.Id).ExecuteUpdateAsync(s => s
-                .SetProperty(u => u.DeactivatedAt, DateTime.UtcNow).SetProperty(u => u.DeletionDueAt, DateTime.UtcNow.AddDays(30)));
-            await transaction.CommitAsync();
-        });
-
-        await AssertStatus(HttpStatusCode.Conflict, transfer);
-        Assert.Equal(owner.Id, await OwnerOf(id));
     }
     #endregion
 }

@@ -279,23 +279,41 @@ public class MfaSetupGateTests(ApiFactory api) : AccountDeletionTestBase(api), I
     }
 
     [MySqlFact]
-    public async Task A_transfer_to_a_member_without_mfa_is_refused_and_offers_it_to_nobody()
+    public async Task An_offered_transfer_can_be_accepted_only_after_turning_mfa_on()
     {
         var (owner, browser) = await SignInNew(hasMfa: true);
         var (next, nextBrowser) = await SignInNew();
         var (manager, _) = await SignInNew(hasMfa: true);
         var id = await CreateOrganisation(owner, "Public", (next, Participant), (manager, Manager));
 
-        Assert.Contains("two-factor authentication", await AssertStatus(Conflict, browser.Post($"/api/Organisation/{id}/promote/{next.Id}")));
+        // The owner does not learn that the member has no MFA.
+        Assert.DoesNotContain("two-factor", await AssertStatus(Ok, browser.Post($"/api/Organisation/{id}/promote/{next.Id}")));
+        Assert.Contains("two-factor", await Api.Email.WaitForSubjectAsync(next.Email, "An organisation is offered to you"));
+        var offer = await PendingOffer(id);
+        Assert.Contains("then accept", await AssertStatus(Conflict, Accept(nextBrowser, offer)));
         Assert.Equal((owner.Id, OrganisationMemberRole.Owner, Participant), (await OwnerOf(id), await RoleOf(id, owner), await RoleOf(id, next)));
-        Assert.Empty(await OffersOf(id));
+        await AssertOffers(id, (next, Pending));
         Assert.Empty(await OrganisationAudit(id, AuditAction.OwnershipTransferred));
         await AssertStatus(Ok, nextBrowser.Get("/api/Account"));
 
         await SetMfa(next, true);
-        await AssertStatus(Ok, browser.Post($"/api/Organisation/{id}/promote/{next.Id}"));
+        await AssertStatus(NoContent, Accept(nextBrowser, offer));
         Assert.Equal(next.Id, await OwnerOf(id));
         Assert.Contains(NotRequired, await AssertStatus(Ok, nextBrowser.Get("/api/Auth/me")));
+    }
+
+    [MySqlFact]
+    public async Task An_offered_transfer_can_be_declined_without_mfa()
+    {
+        var (owner, browser) = await SignInNew(hasMfa: true);
+        var (next, nextBrowser) = await SignInNew();
+        var id = await CreateOrganisation(owner, "Public", (next, Participant));
+        await AssertStatus(Ok, browser.Post($"/api/Organisation/{id}/promote/{next.Id}"));
+
+        await AssertStatus(NoContent, Decline(nextBrowser, await PendingOffer(id)));
+
+        await AssertOffers(id, (next, Declined));
+        Assert.Equal(owner.Id, await OwnerOf(id));
     }
 
     [MySqlFact]
@@ -333,14 +351,15 @@ public class MfaSetupGateTests(ApiFactory api) : AccountDeletionTestBase(api), I
         var (user, browser) = await SignInNew(hasMfa: true);
         var id = await CreateOrganisation(owner.User, "Public", (user, how == "accept" ? Manager : Participant));
         if (how == "accept") await Delete(owner);
-        var url = how switch { "create" => "/api/Organisation", "transfer" => $"/api/Organisation/{id}/promote/{user.Id}", _ => $"{Offers}/{await PendingOffer(id)}/accept" };
+        if (how == "transfer") await AssertStatus(Ok, owner.Browser.Post($"/api/Organisation/{id}/promote/{user.Id}"));
+        var url = how switch { "create" => "/api/Organisation", _ => $"{Offers}/{await PendingOffer(id)}/accept" };
 
         Task<HttpResponseMessage> request = null!;
         await Api.WithDbAsync(async db =>
         {
             await using var transaction = await db.Database.BeginTransactionAsync();
             await db.Database.ExecuteSqlAsync($"SELECT `Id` FROM `User` WHERE `Id` = {user.Id} FOR UPDATE");
-            request = Task.Run(() => (how == "transfer" ? owner.Browser : browser).Post(url, how == "create" ? NewOrganisation() : null));
+            request = Task.Run(() => browser.Post(url, how == "create" ? NewOrganisation() : null));
             await WaitForBlockedRequest(db);
             await db.Users.Where(u => u.Id == user.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.MfaEnabledAt, (DateTime?)null));
             await transaction.CommitAsync();

@@ -11,7 +11,7 @@ import OwnerMfaNotice from './OwnerMfaNotice';
 
 type Props = { isDark: boolean; onAccepted: () => void };
 
-/** Organisations that the user can take over because their owners have deleted their accounts. */
+/** Organisations that the user can take over, because the owner offers them or has deleted the account. */
 export default function OwnershipOffers({ isDark, onAccepted }: Props) {
   const classes = getFormClasses(isDark);
   const [offers, setOffers] = useState<OwnershipOffer[]>([]);
@@ -47,8 +47,8 @@ export default function OwnershipOffers({ isDark, onAccepted }: Props) {
           <div className="flex min-w-0 items-center gap-3">
             <OrganisationLogo name={offer.organisationName} logo={offer.organisationLogo} sizeClasses="h-12 w-12" />
             <div className="min-w-0">
-              <h2 className={`font-bold wrap-anywhere ${classes.title}`}>{offer.organisationName} needs a new owner</h2>
-              <p className={`mt-1 text-sm ${classes.text}`}>You can take over until {formatTimestamp(offer.expiresAt)}.</p>
+              <h2 className={`font-bold wrap-anywhere ${classes.title}`}>{offer.kind === 'Transfer' ? `${offer.organisationName} is offered to you` : `${offer.organisationName} needs a new owner`}</h2>
+              <p className={`mt-1 text-sm ${classes.text}`}>{offer.kind === 'Transfer' ? 'Its owner wants you to become the new owner. You can answer' : 'You can take over'} until {formatTimestamp(offer.expiresAt)}.</p>
               <OfferMfaReminder isDark={isDark} />
             </div>
           </div>
@@ -100,7 +100,12 @@ function OfferDialog({ isDark, offer, onClose, onAccepted, onDeclined, onFailed 
   return (
     <Dialog isDark={isDark} title={`Take over ${offer.organisationName}?`} onClose={onClose} isBusy={isBusy}>
       <div className={`space-y-4 text-sm leading-6 ${classes.text}`}>
-        <p>Its owner has left Voyra. If you accept, you become the owner right away: you manage the organisation and its members, and you can also delete it or transfer it to someone else.</p>
+        <p>
+          {offer.kind === 'Transfer' ? 'Its owner wants to transfer it to you.' : 'Its owner has left Voyra.'} If you accept, you become the owner right away:
+          you manage the organisation and its members, you can delete it, and you are responsible for its costs, such as a subscription.
+        </p>
+        <p>You do not have to keep it. As the owner, you can offer it to another member, who must accept it too.</p>
+        {offer.kind === 'Transfer' && <p>If you decline or do not answer, it stays with its current owner.</p>}
         <p>You can answer until <strong className={classes.title}>{formatTimestamp(offer.expiresAt)}</strong>. "Not now" only closes this window. "Decline" is final.</p>
         {mfa.isOff && <OwnerMfaNotice isDark={isDark}>Turn it on first, and then come back to accept. You can decline without it.</OwnerMfaNotice>}
         {error && <p role="alert" className={classes.error}>{error}</p>}

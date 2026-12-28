@@ -59,6 +59,14 @@ export type OrganisationDetails = {
   latitude: number | null;
   longitude: number | null;
   createdAt: string;
+  /** The open offer to a member to become the owner. Only the owner gets it. */
+  pendingTransfer: PendingTransfer | null;
+};
+
+export type PendingTransfer = {
+  offerId: number;
+  candidateUsername: string;
+  expiresAt: string;
 };
 
 export type JoinedOrganisation = {
@@ -81,6 +89,8 @@ export type JoinedOrganisation = {
 /** An organisation that the current user can take over. */
 export type OwnershipOffer = {
   id: number;
+  /** OwnerLeft: the owner has deleted the account. Transfer: the owner wants to give it to this user. */
+  kind: 'OwnerLeft' | 'Transfer';
   organisationId: number;
   organisationName: string;
   organisationLogo: string | null;

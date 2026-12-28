@@ -14,3 +14,8 @@ export async function acceptOwnershipOffer(id: number): Promise<void> {
 export async function declineOwnershipOffer(id: number): Promise<void> {
   await apiClient.post(`${baseUrl}/${id}/decline`);
 }
+
+/** For the owner who made the offer. */
+export async function withdrawOwnershipOffer(id: number): Promise<void> {
+  await apiClient.post(`${baseUrl}/${id}/withdraw`);
+}

@@ -15,13 +15,24 @@ public enum OrganisationAction
     Delete
 }
 
+/// <summary>What a role loses while its holder has no MFA. Any value except None also means that MFA cannot be turned off.</summary>
+public enum MfaRequirement
+{
+    None,
+    /// <summary>The person has only the rights of a participant, and is reminded.</summary>
+    ForRights,
+    /// <summary>The person can do nothing in the whole application except set up MFA.</summary>
+    ForApplication
+}
+
 public sealed record OrganisationRoleRules
 {
     /// <summary>Shown when assigning the role and in the email. Describe only what already works.</summary>
     public required string Description { get; init; }
 
-    /// <summary>Until MFA is on, the person has only the rights of a participant and cannot turn MFA off afterwards.</summary>
-    public required bool RequiresMfa { get; init; }
+    public required MfaRequirement Mfa { get; init; }
+
+    public bool RequiresMfa => Mfa != MfaRequirement.None;
 
     public required IReadOnlyCollection<OrganisationAction> Actions { get; init; }
 
@@ -54,7 +65,7 @@ public static class OrganisationRolePolicy
     private static readonly OrganisationRoleRules Participant = new()
     {
         Description = "Can see the organisation and its members.",
-        RequiresMfa = false,
+        Mfa = MfaRequirement.None,
         Actions = []
     };
 
@@ -64,7 +75,7 @@ public static class OrganisationRolePolicy
             [OrganisationMemberRole.Owner] = new()
             {
                 Description = "Can do everything in the organisation.",
-                RequiresMfa = false, // Not decided for owners yet, see issue #30.
+                Mfa = MfaRequirement.ForApplication,
                 Actions = Enum.GetValues<OrganisationAction>(),
                 WorksWhileInactive = true,
                 AssignableRoles = EveryoneButOwner,
@@ -73,7 +84,7 @@ public static class OrganisationRolePolicy
             [OrganisationMemberRole.Manager] = new()
             {
                 Description = "Can edit the name, logo, description and type, and remove members other than the owner and managers.",
-                RequiresMfa = true,
+                Mfa = MfaRequirement.ForRights,
                 Actions = [OrganisationAction.EditDetails, OrganisationAction.RemoveMembers],
                 RemovableRoles =
                 [
@@ -91,7 +102,7 @@ public static class OrganisationRolePolicy
     public static readonly OrganisationRoleRules Administrator = new()
     {
         Description = "Administrator of the application.",
-        RequiresMfa = false, // The account role decides this, see MfaPolicy.
+        Mfa = MfaRequirement.None, // The account role decides this, see MfaPolicy.
         Actions = [.. Enum.GetValues<OrganisationAction>().Where(action => action != OrganisationAction.AssignRoles)],
         WorksWhileInactive = true,
         RemovableRoles = EveryoneButOwner
@@ -100,12 +111,14 @@ public static class OrganisationRolePolicy
     public static readonly IReadOnlyCollection<OrganisationMemberRole> RolesRequiringMfa =
         [.. Enum.GetValues<OrganisationMemberRole>().Where(role => For(role).RequiresMfa)];
 
+    public static readonly IReadOnlyCollection<OrganisationMemberRole> RolesBlockedWithoutMfa =
+        [.. Enum.GetValues<OrganisationMemberRole>().Where(role => For(role).Mfa == MfaRequirement.ForApplication)];
     /// <summary>Who takes over when the owner deletes their account without choosing anyone, the most senior role first.</summary>
     public static readonly IReadOnlyList<OrganisationMemberRole> SuccessorRoles = [OrganisationMemberRole.Manager];
 
     /// <summary>A role without a decision gets no rights and requires MFA, so forgetting to add one is safe.</summary>
     public static OrganisationRoleRules For(OrganisationMemberRole role) =>
-        Rules.TryGetValue(role, out var rules) ? rules : Participant with { RequiresMfa = true };
+        Rules.TryGetValue(role, out var rules) ? rules : Participant with { Mfa = MfaRequirement.ForRights };
 
     /// <summary>What the role allows right now. A role that waits for MFA counts as a participant.</summary>
     public static OrganisationRoleRules GetEffective(OrganisationMemberRole role, bool hasMfa)

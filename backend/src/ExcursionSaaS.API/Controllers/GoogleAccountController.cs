@@ -63,6 +63,7 @@ namespace ExcursionSaaS.API.Controllers
 
         /// <summary>For accounts without a password: a new Google sign-in that confirms one action.</summary>
         [HttpPost("confirm")]
+        [AllowWithoutRequiredMfa]
         public Task<IActionResult> StartConfirmation(GoogleConfirmationDTO dto) =>
             RunAsync(async userId => OpenGoogle(await _googleService.StartConfirmationAsync(userId, dto.Action!.Value)));
         #endregion

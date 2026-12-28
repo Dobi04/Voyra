@@ -39,11 +39,13 @@ namespace ExcursionSaaS.API.Controllers
         #region Endpoints
         /// <summary>Whether to show the Google buttons.</summary>
         [HttpGet]
+        [AllowWithoutRequiredMfa]
         [EnableRateLimiting("api")]
         public IActionResult GetStatus() => Ok(new { isEnabled = _google.IsEnabled });
 
         /// <summary>Returns the Google page to open.</summary>
         [HttpPost("start")]
+        [AllowWithoutRequiredMfa]
         public async Task<IActionResult> Start(GoogleStartDTO dto)
         {
             try
@@ -59,6 +61,7 @@ namespace ExcursionSaaS.API.Controllers
         }
 
         [HttpGet("callback")]
+        [AllowWithoutRequiredMfa]
         [EnableRateLimiting("api")] // A refused request would leave the user on an empty page.
         public async Task<IActionResult> Callback(string? state, string? code, string? error)
         {
@@ -82,15 +85,18 @@ namespace ExcursionSaaS.API.Controllers
 
         /// <summary>What the frontend shows after the return from Google.</summary>
         [HttpGet("result")]
+        [AllowWithoutRequiredMfa]
         [EnableRateLimiting("api")]
         public async Task<IActionResult> GetResult() => Ok(await _signInService.GetResultAsync(Request.Cookies[AuthCookies.GoogleStep]));
 
         [HttpPost("register")]
+        [AllowWithoutRequiredMfa]
         public Task<IActionResult> Register(GoogleRegistrationDTO dto) =>
             SignInAsync(() => _signInService.RegisterAsync(Request.Cookies[AuthCookies.GoogleStep], dto));
 
         /// <summary>Connects Google to the existing account with the same email. A wrong password returns 400.</summary>
         [HttpPost("link")]
+        [AllowWithoutRequiredMfa]
         public Task<IActionResult> Link(GoogleLinkDTO dto) =>
             SignInAsync(() => _signInService.LinkAsync(Request.Cookies[AuthCookies.GoogleStep], dto));
         #endregion

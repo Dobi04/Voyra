@@ -34,19 +34,23 @@ namespace ExcursionSaaS.API.Controllers
 
         #region Endpoints
         [HttpGet]
+        [AllowWithoutRequiredMfa]
         [EnableRateLimiting("api")]
         public Task<IActionResult> GetStatus() => RunAsync(userId => _mfaService.GetStatusAsync(userId));
 
         [HttpPost("setup/email-code")]
+        [AllowWithoutRequiredMfa]
         public Task<IActionResult> SendSetupCode() => RunAsync(userId => _mfaService.SendSetupCodeAsync(userId));
 
         [HttpPost("setup")]
+        [AllowWithoutRequiredMfa]
         public Task<IActionResult> StartSetup(MfaConfirmationDTO dto) => RunAsync(userId => _mfaService.StartSetupAsync(userId, ReadConfirmation(dto)));
 
         [HttpPost("replace")]
         public Task<IActionResult> StartReplacement(MfaConfirmationDTO dto) => RunAsync(userId => _mfaService.StartReplacementAsync(userId, ReadConfirmation(dto)));
 
         [HttpPost("confirm")]
+        [AllowWithoutRequiredMfa]
         public Task<IActionResult> Confirm(MfaCodeDTO dto) => RunAsync(async userId =>
         {
             var result = await _mfaService.ConfirmAppAsync(userId, dto);

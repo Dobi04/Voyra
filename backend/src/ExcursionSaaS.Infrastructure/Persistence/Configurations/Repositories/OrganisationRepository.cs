@@ -75,8 +75,9 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories
 
         public Task<int> CountOwnedByUserAsync(int ownerId) => _appDbContext.Organisations.CountAsync(o => o.OwnerId == ownerId);
 
-        public Task<bool> HasAnyRoleAsync(int userId, IReadOnlyCollection<OrganisationMemberRole> roles) =>
-            _appDbContext.OrganisationMembers.AnyAsync(m => m.MemberId == userId && roles.Contains(m.Role));
+        public async Task<bool> HasAnyRoleAsync(int userId, IReadOnlyCollection<OrganisationMemberRole> roles) =>
+            (roles.Contains(OrganisationMemberRole.Owner) && await _appDbContext.Organisations.AnyAsync(o => o.OwnerId == userId))
+            || await _appDbContext.OrganisationMembers.AnyAsync(m => m.MemberId == userId && roles.Contains(m.Role));
 
         public Task<Organisation?> GetOrganisationByIdAsync(int organisationId)
         {

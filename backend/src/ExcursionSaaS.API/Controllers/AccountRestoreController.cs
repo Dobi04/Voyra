@@ -25,6 +25,7 @@ namespace ExcursionSaaS.API.Controllers
 
         #region Endpoints
         [HttpGet]
+        [AllowWithoutRequiredMfa]
         public async Task<IActionResult> Get()
         {
             try
@@ -40,6 +41,7 @@ namespace ExcursionSaaS.API.Controllers
 
         /// <summary>Restores the account and signs the user in.</summary>
         [HttpPost]
+        [AllowWithoutRequiredMfa]
         public async Task<IActionResult> Restore()
         {
             try

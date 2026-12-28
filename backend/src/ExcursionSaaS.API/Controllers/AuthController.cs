@@ -33,6 +33,7 @@ namespace ExcursionSaaS.API.Controllers
 
         #region Authentication Endpoints
         [HttpGet("me")]
+        [AllowWithoutRequiredMfa]
         [AllowAnonymous]
         [DisableRateLimiting]
         public IActionResult Me()
@@ -40,10 +41,12 @@ namespace ExcursionSaaS.API.Controllers
             var username = User.FindFirstValue(ClaimTypes.Name);
             var role = User.FindFirstValue(ClaimTypes.Role);
 
-            return Ok(new { username, role });
+            // The frontend opens the setup when it is required. MfaSetupGate enforces it.
+            return Ok(new { username, role, mfaSetupRequired = MfaSetupGate.MustSetUpMfa(HttpContext) });
         }
 
         [HttpPost("register")]
+        [AllowWithoutRequiredMfa]
         public async Task<IActionResult> Register(RegistrationDTO dto)
         {
             try
@@ -66,6 +69,7 @@ namespace ExcursionSaaS.API.Controllers
         }
 
         [HttpPost("login")]
+        [AllowWithoutRequiredMfa]
         public async Task<IActionResult> Login(LogInDTO dto)
         {
             try
@@ -94,6 +98,7 @@ namespace ExcursionSaaS.API.Controllers
 
         /// <summary>The second step: a code from the authenticator app or a recovery code.</summary>
         [HttpPost("login/mfa")]
+        [AllowWithoutRequiredMfa]
         public async Task<IActionResult> LoginWithMfa(MfaCodeDTO dto)
         {
             try
@@ -126,6 +131,7 @@ namespace ExcursionSaaS.API.Controllers
         }
 
         [HttpPost("logout")]
+        [AllowWithoutRequiredMfa]
         [DisableRateLimiting]
         public IActionResult Logout()
         {
@@ -134,6 +140,7 @@ namespace ExcursionSaaS.API.Controllers
         }
 
         [HttpPost("verify-email")]
+        [AllowWithoutRequiredMfa]
         public async Task<IActionResult> VerifyEmail(VerifyEmailDto dto)
         {
             try
@@ -156,6 +163,7 @@ namespace ExcursionSaaS.API.Controllers
         }
 
         [HttpPost("resend-code")]
+        [AllowWithoutRequiredMfa]
         public async Task<IActionResult> ResendCode(ResendVerificationCodeDTO dto)
         {
             try
@@ -174,6 +182,7 @@ namespace ExcursionSaaS.API.Controllers
 
         #region Password Reset Endpoints
         [HttpPost("forgot-password")]
+        [AllowWithoutRequiredMfa]
         public async Task<IActionResult> ForgotPassword(ForgotPasswordDTO dto)
         {
             try
@@ -188,6 +197,7 @@ namespace ExcursionSaaS.API.Controllers
         }
 
         [HttpPost("reset-password")]
+        [AllowWithoutRequiredMfa]
         public async Task<IActionResult> ResetPassword(ResetPasswordDTO dto)
         {
             try

@@ -30,6 +30,14 @@
         public double? Latitude { get; set; }
         public double? Longitude { get; set; }
         public DateTime CreatedAt { get; set; }
+        /// <summary>The open offer of a manual transfer. Only the owner gets it.</summary>
+        public PendingTransferDTO? PendingTransfer { get; set; }
+    }
 
+    public class PendingTransferDTO
+    {
+        public int OfferId { get; set; }
+        public string CandidateUsername { get; set; } = string.Empty;
+        public DateTime ExpiresAt { get; set; }
     }
 }

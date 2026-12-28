@@ -23,6 +23,7 @@ public class OrganisationServiceTests
     private readonly IAuditLogRepository _audit = Substitute.For<IAuditLogRepository>();
     private readonly IEmailQueue _emails = Substitute.For<IEmailQueue>();
     private readonly IOwnershipRepository _ownership = Substitute.For<IOwnershipRepository>();
+    private readonly IOwnershipTransferProcess _process = Substitute.For<IOwnershipTransferProcess>();
     private readonly List<int> _usersWithMfa = [OwnerId, AdminId];
     private readonly OrganisationService _service;
 
@@ -39,7 +40,7 @@ public class OrganisationServiceTests
             MfaEnabledAt = _usersWithMfa.Contains(call.Arg<int>()) ? DateTime.UtcNow : null
         });
         _service = new OrganisationService(_organisations, _notifications, _users, _mfa, _audit, Substitute.For<ICurrentUserService>(), _emails,
-            _ownership, Substitute.For<IOwnershipTransferProcess>(), Substitute.For<IAppLinks>(), TimeProvider.System);
+            _ownership, _process, TimeProvider.System);
     }
 
     private Organisation AddOrganisation(Action<Organisation>? change = null)
@@ -73,14 +74,13 @@ public class OrganisationServiceTests
     };
 
     // Every management action shares the same permission rule.
-    public static TheoryData<string> ManagementActions => new() { "update", "delete", "remove", "transfer" };
+    public static TheoryData<string> ManagementActions => new() { "update", "delete", "remove" };
 
     private Task Run(string action, int requesterId, Roles role) => action switch
     {
         "update" => _service.UpdateOrganisationAsync(OrganisationId, UpdateDto(), requesterId, role),
         "delete" => _service.DeleteOrganisationAsync(OrganisationId, requesterId, role),
         "remove" => _service.RemoveFromOrganisationAsync(OrganisationId, requesterId, role, MemberId),
-        "transfer" => _service.TransferOwnershipAsync(OrganisationId, requesterId, role, MemberId),
         _ => throw new ArgumentOutOfRangeException(nameof(action))
     };
 
@@ -99,7 +99,6 @@ public class OrganisationServiceTests
     [MemberData(nameof(ManagementActions))]
     public async Task Management_is_allowed_to_the_owner_and_admins(string action)
     {
-        _usersWithMfa.Add(MemberId); // The new owner needs it.
         AddOrganisation();
         await Run(action, OwnerId, Roles.User);
         AddOrganisation();
@@ -306,7 +305,7 @@ public class OrganisationServiceTests
     private static string[] Allowed(string who) => who switch
     {
         "Owner" => AllActions,
-        "Admin" => ["edit", "edit terms", "remove", "transfer", "delete"],
+        "Admin" => ["edit", "edit terms", "remove", "delete"],
         "Manager with MFA" => ["edit", "remove"],
         _ => []
     };
@@ -335,7 +334,6 @@ public class OrganisationServiceTests
                 o.Members.Add(new OrganisationMember { MemberId = OtherId, Role = Enum.Parse<OrganisationMemberRole>(who.Split(' ')[0]) });
         });
         if (who == "Manager with MFA") _usersWithMfa.Add(OtherId);
-        if (action == "transfer") _usersWithMfa.Add(MemberId); // The new owner needs it.
         var requesterRole = who == "Admin" ? Roles.Admin : Roles.User;
 
         var details = UpdateDto();
@@ -346,7 +344,7 @@ public class OrganisationServiceTests
             "edit terms" => _service.UpdateOrganisationAsync(OrganisationId, UpdateDto(), requesterId, requesterRole),
             "remove" => _service.RemoveFromOrganisationAsync(OrganisationId, requesterId, requesterRole, MemberId),
             "assign" => _service.ChangeMemberRoleAsync(OrganisationId, requesterId, requesterRole, MemberId, "Guide"),
-            "transfer" => _service.TransferOwnershipAsync(OrganisationId, requesterId, requesterRole, MemberId),
+            "transfer" => _service.OfferOwnershipAsync(OrganisationId, requesterId, requesterRole, MemberId),
             "delete" => _service.DeleteOrganisationAsync(OrganisationId, requesterId, requesterRole),
             _ => throw new ArgumentOutOfRangeException(nameof(action))
         };
@@ -544,16 +542,14 @@ public class OrganisationServiceTests
     #endregion
 
     [Fact]
-    public async Task Transfer_swaps_owner_and_participant_roles()
+    public async Task Transfer_only_makes_an_offer()
     {
         var organisation = AddOrganisation();
-        _usersWithMfa.Add(MemberId);
 
-        await _service.TransferOwnershipAsync(OrganisationId, OwnerId, Roles.User, MemberId);
+        await _service.OfferOwnershipAsync(OrganisationId, OwnerId, Roles.User, MemberId);
 
-        Assert.Equal(MemberId, organisation.OwnerId);
-        Assert.Equal(OrganisationMemberRole.Owner, organisation.Members.Single(m => m.MemberId == MemberId).Role);
-        Assert.Equal(OrganisationMemberRole.Participant, organisation.Members.Single(m => m.MemberId == OwnerId).Role);
+        await _process.Received(1).OfferTransferAsync(organisation, Arg.Is<User>(u => u.Id == MemberId), Arg.Is<AuditActor>(a => a.UserId == OwnerId), Arg.Any<List<QueuedEmail>>());
+        Assert.Equal((OwnerId, OrganisationMemberRole.Participant), (organisation.OwnerId, organisation.Members.Single(m => m.MemberId == MemberId).Role));
     }
 
     [Fact]
@@ -563,7 +559,7 @@ public class OrganisationServiceTests
 
         foreach (var target in new[] { OwnerId, StrangerId })
             await Assert.ThrowsAsync<InvalidOperationException>(
-                () => _service.TransferOwnershipAsync(OrganisationId, OwnerId, Roles.User, target));
+                () => _service.OfferOwnershipAsync(OrganisationId, OwnerId, Roles.User, target));
     }
 
     [Theory]

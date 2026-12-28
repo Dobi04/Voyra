@@ -23,7 +23,8 @@ public interface IOrganisationService
     Task JoinOrganisationAsync(int organisationId, int requesterId);
     Task LeaveOrganisationAsync(int organisationId, int requesterId);
     Task RemoveFromOrganisationAsync(int organisationId, int requesterId, Roles requesterRole, int memberToRemoveId);
-    Task TransferOwnershipAsync(int organisationId, int requesterId, Roles requesterRole, int newOwnerId);
+    /// <summary>Offers the ownership to a member, who must accept it.</summary>
+    Task OfferOwnershipAsync(int organisationId, int requesterId, Roles requesterRole, int newOwnerId);
     Task ChangeMemberRoleAsync(int organisationId, int requesterId, Roles requesterRole, int memberId, string role);
     #endregion
 }

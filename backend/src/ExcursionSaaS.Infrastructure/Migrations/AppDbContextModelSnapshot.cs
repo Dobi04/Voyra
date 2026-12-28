@@ -474,6 +474,9 @@ namespace ExcursionSaaS.Infrastructure.Migrations
                     b.Property<DateTime?>("MfaEnabledAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<DateTime?>("MfaReminderSentAt")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)

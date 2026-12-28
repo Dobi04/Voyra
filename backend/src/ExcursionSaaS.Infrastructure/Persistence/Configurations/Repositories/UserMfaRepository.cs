@@ -1,5 +1,6 @@
 using ExcursionSaaS.Application.Interfaces.Repositories;
 using ExcursionSaaS.Domain.Entities;
+using ExcursionSaaS.Domain.Enums.Organisations;
 using Microsoft.EntityFrameworkCore;
 
 namespace ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories
@@ -26,9 +27,29 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories
 
         public Task<List<int>> FindUsersWithoutMfaAsync(IReadOnlyCollection<int> userIds) =>
             _appDbContext.Users.Where(u => userIds.Contains(u.Id) && u.MfaEnabledAt == null).Select(u => u.Id).ToListAsync();
+
+        public Task<List<int>> FindUsersToRemindAsync(IReadOnlyCollection<OrganisationMemberRole> roles, DateTime remindedBefore, int count) =>
+            UsersToRemind(roles, remindedBefore)
+                .OrderBy(u => u.MfaReminderSentAt).ThenBy(u => u.Id)
+                .Take(count)
+                .Select(u => u.Id)
+                .ToListAsync();
+
+        private IQueryable<User> UsersToRemind(IReadOnlyCollection<OrganisationMemberRole> roles, DateTime remindedBefore) =>
+            _appDbContext.Users.Where(u => u.MfaEnabledAt == null && u.DeactivatedAt == null
+                && (u.MfaReminderSentAt == null || u.MfaReminderSentAt <= remindedBefore)
+                && _appDbContext.OrganisationMembers.Any(m => m.MemberId == u.Id && roles.Contains(m.Role)));
         #endregion
 
         #region Changes
+        public async Task<bool> TryMarkRemindedAsync(int userId, IReadOnlyCollection<OrganisationMemberRole> roles, DateTime remindedBefore, DateTime now) =>
+            await UsersToRemind(roles, remindedBefore)
+                .Where(u => u.Id == userId)
+                .ExecuteUpdateAsync(set => set.SetProperty(u => u.MfaReminderSentAt, now)) == 1;
+
+        public Task MarkRemindedAsync(int userId, DateTime now) =>
+            _appDbContext.Users.Where(u => u.Id == userId).ExecuteUpdateAsync(set => set.SetProperty(u => u.MfaReminderSentAt, now));
+
         public Task AddAsync(UserMfa mfa) => _appDbContext.UserMfas.AddAsync(mfa).AsTask();
 
         public void Remove(UserMfa mfa) => _appDbContext.UserMfas.Remove(mfa);

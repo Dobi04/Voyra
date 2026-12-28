@@ -39,7 +39,7 @@ public class OrganisationServiceTests
             MfaEnabledAt = _usersWithMfa.Contains(call.Arg<int>()) ? DateTime.UtcNow : null
         });
         _service = new OrganisationService(_organisations, _notifications, _users, _mfa, _audit, Substitute.For<ICurrentUserService>(), _emails,
-            _ownership, Substitute.For<IOwnershipTransferProcess>(), Substitute.For<IAppLinks>());
+            _ownership, Substitute.For<IOwnershipTransferProcess>(), Substitute.For<IAppLinks>(), TimeProvider.System);
     }
 
     private Organisation AddOrganisation(Action<Organisation>? change = null)

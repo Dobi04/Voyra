@@ -39,6 +39,9 @@ public interface IAccountMaintenanceService
     Task ProcessOrganisationAsync(int organisationId);
     Task<List<int>> FindRemindersAsync();
     Task SendReminderAsync(int offerId);
+    /// <summary>Users whose role waits for MFA, when it is time to remind them.</summary>
+    Task<List<int>> FindMfaRemindersAsync();
+    Task SendMfaReminderAsync(int userId);
     Task<List<int>> FindDueAccountsAsync();
     /// <summary>Deletes the account permanently. Does nothing when it was restored in the meantime.</summary>
     Task<bool> DeletePermanentlyAsync(int userId);

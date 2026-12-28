@@ -114,6 +114,11 @@ public static class OrganisationRolePolicy
 
     public static readonly IReadOnlyCollection<OrganisationMemberRole> RolesBlockedWithoutMfa =
         [.. Enum.GetValues<OrganisationMemberRole>().Where(role => For(role).Mfa == MfaRequirement.ForApplication)];
+
+    /// <summary>Blocked roles are not here: they see the setup at every sign-in.</summary>
+    public static readonly IReadOnlyCollection<OrganisationMemberRole> RolesRemindedAboutMfa =
+        [.. Enum.GetValues<OrganisationMemberRole>().Where(role => For(role).Mfa == MfaRequirement.ForRights)];
+
     /// <summary>Who takes over when the owner deletes their account without choosing anyone, the most senior role first.</summary>
     public static readonly IReadOnlyList<OrganisationMemberRole> SuccessorRoles = [OrganisationMemberRole.Manager];
 

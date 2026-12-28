@@ -26,6 +26,7 @@ namespace ExcursionSaaS.Application.Services
         private readonly IOwnershipRepository _ownershipRepository;
         private readonly IOwnershipTransferProcess _transferProcess;
         private readonly IAppLinks _links;
+        private readonly TimeProvider _time;
 
         /// <summary>How many organisations an account may own when it creates one. Admins have no limit.</summary>
         public const int MaxOwnedOrganisations = 2;
@@ -42,7 +43,8 @@ namespace ExcursionSaaS.Application.Services
             IEmailQueue emailQueue,
             IOwnershipRepository ownershipRepository,
             IOwnershipTransferProcess transferProcess,
-            IAppLinks links)
+            IAppLinks links,
+            TimeProvider time)
         {
             _organisationRepository = organisationRepository;
             _notificationRepository = notificationRepository;
@@ -54,6 +56,7 @@ namespace ExcursionSaaS.Application.Services
             _ownershipRepository = ownershipRepository;
             _transferProcess = transferProcess;
             _links = links;
+            _time = time;
         }
         #endregion
 
@@ -406,9 +409,11 @@ namespace ExcursionSaaS.Application.Services
                 membership.Role = newRole;
 
                 var rules = OrganisationRolePolicy.For(newRole);
+                var isWaitingForMfa = rules.RequiresMfa && member.MfaEnabledAt == null;
+                if (isWaitingForMfa) // The email below already says it, so the first reminder comes one interval later.
+                    await _mfaRepository.MarkRemindedAsync(memberId, _time.Now());
                 email = new QueuedEmail(member.Email, OrganisationRoleChangedEmail.Subject, OrganisationRoleChangedEmail.BuildHtml(
-                    member.Name, organisation.OrganisationName, newRole.ToString(), rules.Description,
-                    isWaitingForMfa: rules.RequiresMfa && member.MfaEnabledAt == null));
+                    member.Name, organisation.OrganisationName, newRole.ToString(), rules.Description, isWaitingForMfa));
             });
 
             // Only after the change is saved.

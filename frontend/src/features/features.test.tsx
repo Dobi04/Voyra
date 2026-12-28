@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { apiClient } from '../api/client';
 import * as navigation from '../lib/navigation';
@@ -274,12 +275,29 @@ describe('password reset', () => {
 });
 
 describe('CreateOrganisationModal', () => {
+  const mfa = (enabledAt: string | null) => vi.spyOn(apiClient, 'get').mockResolvedValue({ data: { enabledAt } });
+
+  it('offers the setup of two-factor authentication instead of the form when it is off', async () => {
+    mfa(null);
+    render(<MemoryRouter><CreateOrganisationModal isDark={false} onClose={vi.fn()} onCreated={vi.fn()} /></MemoryRouter>);
+    expect(screen.queryByLabelText('Name')).not.toBeInTheDocument(); // Not even before the answer.
+    expect(await screen.findByRole('link', { name: 'Set up two-factor authentication' })).toHaveAttribute('href', '/account/mfa');
+    expect(screen.queryByLabelText('Name')).not.toBeInTheDocument();
+  });
+
+  it('shows the form when the state of two-factor authentication is not available', async () => {
+    vi.spyOn(apiClient, 'get').mockRejectedValue(apiError(500, {}));
+    render(<CreateOrganisationModal isDark={false} onClose={vi.fn()} onCreated={vi.fn()} />);
+    expect(await screen.findByLabelText('Name')).toBeInTheDocument();
+  });
+
   it('creates a free organisation without prices', async () => {
+    mfa('2026-12-26T10:00:00Z');
     const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: {} });
     const onCreated = vi.fn();
     render(<CreateOrganisationModal isDark={false} onClose={vi.fn()} onCreated={onCreated} />);
 
-    await userEvent.type(screen.getByLabelText('Name'), '  Tours ');
+    await userEvent.type(await screen.findByLabelText('Name'), '  Tours ');
     await userEvent.type(screen.getByLabelText('Description'), 'About');
     await userEvent.click(screen.getByRole('button', { name: /^Create/ }));
 
@@ -290,10 +308,11 @@ describe('CreateOrganisationModal', () => {
   });
 
   it('requires a price for a paid organisation', async () => {
+    mfa('2026-12-26T10:00:00Z');
     const post = vi.spyOn(apiClient, 'post');
     render(<CreateOrganisationModal isDark={false} onClose={vi.fn()} onCreated={vi.fn()} />);
 
-    await userEvent.type(screen.getByLabelText('Name'), 'Tours');
+    await userEvent.type(await screen.findByLabelText('Name'), 'Tours');
     await userEvent.type(screen.getByLabelText('Description'), 'About');
     const plan = screen.getAllByRole('combobox').find((select) => select.querySelector('option[value="Paid"]'))!;
     await userEvent.selectOptions(plan, 'Paid');

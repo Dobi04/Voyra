@@ -68,7 +68,7 @@ describe('GoogleReturnPage', () => {
   });
 
   it('lets a new user choose a username, and another one when it is in use', async () => {
-    const post = open({ step: 'ChooseUsername', name: 'Ana', surname: null, suggestedUsername: 'ana' });
+    const post = open({ step: 'ChooseUsername', name: 'Ana', surname: null, suggestedUsername: 'ana' }, { username: 'ana2', role: 'User' });
     expect(await screen.findByLabelText(/^Username/)).toHaveValue('ana');
     expect(screen.getByText('ana@example.test')).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText('Surname'), 'Anic');

@@ -24,6 +24,7 @@ public class GoogleAccountService : IGoogleAccountService
 
     private const string GooglePage = "/account/google";
     private const string MfaPage = "/account/mfa";
+    private const string DeletePage = "/account/delete";
 
     private readonly IUserRepository _userRepository;
     private readonly IGoogleIdentityProvider _google;
@@ -140,6 +141,7 @@ public class GoogleAccountService : IGoogleAccountService
         var returnPath = action switch
         {
             IdentityAction.MfaSetup or IdentityAction.MfaReplaceApp or IdentityAction.MfaNewRecoveryCodes or IdentityAction.MfaDisable => MfaPage,
+            IdentityAction.AccountDelete => DeletePage,
             _ => throw new InvalidOperationException("This action needs a password.")
         };
         return await StartAsync(

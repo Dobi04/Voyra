@@ -48,7 +48,10 @@ namespace ExcursionSaaS.Infrastructure
             services.AddSingleton<IEmailQueue>(provider => provider.GetRequiredService<EmailQueue>());
             services.AddHostedService(provider => provider.GetRequiredService<EmailQueue>());
 
+            services.AddSingleton<IAppLinks, AppLinks>();
+
             services.AddScoped<IOrganisationRepository, OrganisationRepository>();
+            services.AddScoped<IOwnershipRepository, OwnershipRepository>();
 
 
             services.AddScoped<INotificationRepository, NotificationRepository>();

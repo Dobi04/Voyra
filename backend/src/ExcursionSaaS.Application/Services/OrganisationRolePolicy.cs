@@ -100,6 +100,9 @@ public static class OrganisationRolePolicy
     public static readonly IReadOnlyCollection<OrganisationMemberRole> RolesRequiringMfa =
         [.. Enum.GetValues<OrganisationMemberRole>().Where(role => For(role).RequiresMfa)];
 
+    /// <summary>Who takes over when the owner deletes their account without choosing anyone, the most senior role first.</summary>
+    public static readonly IReadOnlyList<OrganisationMemberRole> SuccessorRoles = [OrganisationMemberRole.Manager];
+
     /// <summary>A role without a decision gets no rights and requires MFA, so forgetting to add one is safe.</summary>
     public static OrganisationRoleRules For(OrganisationMemberRole role) =>
         Rules.TryGetValue(role, out var rules) ? rules : Participant with { RequiresMfa = true };

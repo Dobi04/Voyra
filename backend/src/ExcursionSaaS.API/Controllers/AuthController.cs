@@ -76,6 +76,11 @@ namespace ExcursionSaaS.API.Controllers
                     AuthCookies.SetMfa(Response, result.MfaToken);
                     return Ok(result);
                 }
+                if (result.RestoreRequired)
+                {
+                    AuthCookies.SetRestore(Response, result.RestoreToken);
+                    return Ok(result);
+                }
 
                 AuthCookies.SetSession(Response, _configuration, result.Token);
                 result.Token = string.Empty;
@@ -96,6 +101,11 @@ namespace ExcursionSaaS.API.Controllers
                 var result = await _authService.LoginWithMfaAsync(Request.Cookies[AuthCookies.Mfa], dto.Code);
                 AuthCookies.ClearMfa(Response);
                 AuthCookies.ClearGoogleStep(Response);
+                if (result.RestoreRequired)
+                {
+                    AuthCookies.SetRestore(Response, result.RestoreToken);
+                    return Ok(result);
+                }
                 AuthCookies.SetSession(Response, _configuration, result.Token);
                 result.Token = string.Empty;
                 return Ok(result);

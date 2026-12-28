@@ -72,7 +72,7 @@ npm --prefix frontend test
 | Suite | Covers |
 | --- | --- |
 | `backend/tests/.../Unit` | Business rules, permissions, tokens, hashing, logo checks |
-| `backend/tests/.../Integration` | The real HTTP API with MySQL: cookies, authorization, queries, audit log, limits, organisation roles, two-factor authentication, who must set it up, reminders, Google sign-in, seeding, deleting and restoring accounts, taking over organisations, simultaneous requests, permanent deletion, the role, Google and deletion migrations |
+| `backend/tests/.../Integration` | The real HTTP API with MySQL: cookies, authorization, queries, audit log, limits, organisation roles, two-factor authentication, who must set it up, reminders, Google sign-in, seeding, deleting and restoring accounts, taking over and transferring organisations, simultaneous requests, permanent deletion, the role, Google, deletion and offer migrations |
 | `frontend/src/**/*.test.ts(x)` | Hooks, API client, route guards, forms and main pages |
 
 ### Integration tests

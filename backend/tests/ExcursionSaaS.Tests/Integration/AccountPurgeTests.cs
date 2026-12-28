@@ -71,7 +71,7 @@ public class AccountPurgeTests(ApiFactory api) : AccountDeletionTestBase(api), I
     [InlineData(false)]
     public async Task No_personal_data_is_left_anywhere_and_the_names_are_free_again(bool hasPassword)
     {
-        var (other, otherBrowser) = await SignInNew();
+        var (other, otherBrowser) = await SignInNew(hasMfa: true);
         var account = await CreateAccount(hasPassword: hasPassword, hasMfa: true);
         var (user, browser) = (account.User, account.Browser);
 
@@ -140,7 +140,7 @@ public class AccountPurgeTests(ApiFactory api) : AccountDeletionTestBase(api), I
     public async Task An_account_is_deleted_after_thirty_days_and_not_a_moment_earlier()
     {
         var account = await CreateAccount();
-        var (candidate, browser) = await SignInNew();
+        var (candidate, browser) = await SignInNew(hasMfa: true);
         var (organiser, _) = await SignInNew();
         var taken = await CreateOrganisation(account.User, "Public", (candidate, Manager));
         var waiting = await CreateOrganisation(account.User, "Public", (organiser, Participant));
@@ -274,7 +274,7 @@ public class AccountPurgeTests(ApiFactory api) : AccountDeletionTestBase(api), I
     public async Task Administrators_see_every_event_and_who_caused_it()
     {
         var owner = await CreateAccount();
-        var (candidate, browser) = await SignInNew();
+        var (candidate, browser) = await SignInNew(hasMfa: true);
         var id = await CreateOrganisation(owner.User, "Public", (candidate, Manager));
         await Delete(owner);
         await AssertStatus(NoContent, Accept(browser, await PendingOffer(id)));

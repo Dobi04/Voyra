@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { MFA_SETUP_PATH } from '../lib/mfaSetup';
 import type { getThemeClasses } from '../lib/themeClasses';
 import type { Theme } from '../hooks/useTheme';
 
@@ -9,6 +10,7 @@ type Props = {
   onToggleMobileSidebar: () => void;
   isLoggedIn: boolean;
   username: string;
+  mustSetUpMfa: boolean;
   onOpenAuth: (mode: 'signin' | 'login') => void;
   isSidebarCollapsed: boolean;
 };
@@ -20,6 +22,7 @@ export default function Header({
   onToggleMobileSidebar,
   isLoggedIn,
   username,
+  mustSetUpMfa,
   onOpenAuth,
   isSidebarCollapsed,
 }: Props) {
@@ -42,7 +45,7 @@ export default function Header({
 
           {isLoggedIn ? (
             <Link
-              to="/account"
+              to={mustSetUpMfa ? MFA_SETUP_PATH : '/account'}
               aria-label={`My account: ${username}`}
               className="flex items-center gap-2 rounded-full border border-brand-400/40 bg-brand-500/10 px-2.5 py-1.5 transition hover:border-brand-400 hover:bg-brand-500/20"
             >

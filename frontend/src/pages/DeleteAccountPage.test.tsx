@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiClient } from '../api/client';
 import * as navigation from '../lib/navigation';
 import { apiError, signInAs } from '../test/utils';
+import { setMfaSetupState } from '../lib/mfaSetup';
 import AccountDeletedPage from './AccountDeletedPage';
 import DeleteAccountPage from './DeleteAccountPage';
 
@@ -42,6 +43,22 @@ const open = async (change: Partial<typeof preview> = {}, state: object | null =
 const click = (name: string) => userEvent.click(screen.getByRole('button', { name }));
 
 describe('DeleteAccountPage', () => {
+  it('before a required two-factor setup, Voyra decides who takes over', async () => {
+    setMfaSetupState('required');
+    const get = vi.spyOn(apiClient, 'get');
+    const post = await open({ organisations: [tours] });
+    expect(screen.getByText(/turn on two-factor authentication first/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Choose a member/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to two-factor authentication' })).toHaveAttribute('href', '/account/mfa');
+    await userEvent.type(screen.getByLabelText('Password'), 'password1');
+    await userEvent.type(screen.getByLabelText('Code from the email'), 'abcd2345');
+    post.mockResolvedValueOnce({ data: { deletionDate: '2027-01-27T12:00:00Z' } });
+    await click('Delete account');
+    expect(await screen.findByText(/Jan 27, 2027/)).toBeInTheDocument();
+    expect(post).toHaveBeenLastCalledWith('/api/Account/deletion', expect.objectContaining({ organisations: [{ organisationId: tours.organisationId, successorId: null, acceptsDeletion: false }] }));
+    expect(get.mock.calls.every(([url]) => !url.endsWith('/members'))).toBe(true);
+  });
+
   it('shows the date, and signs out only after the account is deleted', async () => {
     const post = await open();
     expect(screen.getByText('Jan 26, 2027')).toBeInTheDocument();

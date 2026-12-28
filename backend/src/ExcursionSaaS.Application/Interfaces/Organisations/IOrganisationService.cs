@@ -7,8 +7,8 @@ namespace ExcursionSaaS.Application.Interfaces.Organisations;
 public interface IOrganisationService
 {
     #region Query Methods
-    Task<List<OrganisationSummaryDTO>> GetTopOrganisationsAsync(double? latitude, double? longitude, int count = 10);
-    Task<PagedResponseDTO<OrganisationSummaryDTO>> GetOrganisationsAsync(OrganisationFilterDTO filter);
+    Task<List<OrganisationSummaryDTO>> GetTopOrganisationsAsync(double? latitude, double? longitude, int count, int requesterId);
+    Task<PagedResponseDTO<OrganisationSummaryDTO>> GetOrganisationsAsync(OrganisationFilterDTO filter, int requesterId);
     Task<OrganisationDetailsDTO> GetOrganisationByIdAsync(int organisationId, int requesterId);
     Task<PagedResponseDTO<OrganisationMemberDTO>> GetMembersAsync(int organisationId, int requesterId, int page, int pageSize);
     Task<List<JoinedOrganisationDTO>> GetJoinedOrganisationsAsync(int requesterId);

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import OrganisationCard from '../components/OrganisationCard';
 import { getTopOrganisations } from '../api/organisations';
+import { useAuth } from '../hooks/useAuth';
 import { getErrorMessage } from '../lib/http';
 import type { OrganisationSummary } from '../types/organisation';
 import type { LayoutOutletContext } from '../layouts/MainLayout';
@@ -9,16 +10,20 @@ import type { LayoutOutletContext } from '../layouts/MainLayout';
 export default function HomePage() {
   const { theme } = useOutletContext<LayoutOutletContext>();
   const isDark = theme === 'dark';
+  const { username } = useAuth();
   const [organisations, setOrganisations] = useState<OrganisationSummary[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // Also after signing in or out here, because the list says where the user's own role needs two-factor authentication.
   useEffect(() => {
+    let isCurrent = true;
     getTopOrganisations()
-      .then(setOrganisations)
-      .catch((requestError: unknown) => setError(getErrorMessage(requestError, 'Failed to load organisations.')))
-      .finally(() => setIsLoading(false));
-  }, []);
+      .then((data) => { if (isCurrent) { setOrganisations(data); setError(null); } })
+      .catch((requestError: unknown) => { if (isCurrent) setError(getErrorMessage(requestError, 'Failed to load organisations.')); })
+      .finally(() => { if (isCurrent) setIsLoading(false); });
+    return () => { isCurrent = false; };
+  }, [username]);
 
   return (
     <section className="space-y-4" aria-label="Home page">

@@ -21,7 +21,7 @@ export default function AccountsWithoutMfaPage() {
       <div className={classes.card}>
         <Link to="/admin" className={`text-sm ${classes.link}`}>Back to the admin panel</Link>
         <h1 className={`mt-3 text-2xl font-black ${classes.title}`}>Administrators without two-factor authentication</h1>
-        <p className={`mt-3 text-sm leading-6 ${classes.text}`}>Ask them to turn it on from their My account page.</p>
+        <p className={`mt-3 text-sm leading-6 ${classes.text}`}>They can use Voyra only after they turn it on. The setup opens by itself when they sign in.</p>
       </div>
 
       {query.isLoading && <p className={`${classes.card} text-sm ${classes.text}`}>Loading accounts...</p>}

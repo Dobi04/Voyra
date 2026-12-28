@@ -1,13 +1,13 @@
 import axios from 'axios';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom';
+import { useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { getOrganisationById, joinOrganisation } from '../api/organisations';
 import EditOrganisationModal from '../features/organisations/EditOrganisationModal';
 import OrganisationAbout from '../features/organisations/OrganisationAbout';
 import OrganisationHeader from '../features/organisations/OrganisationHeader';
 import OrganisationMembers from '../features/organisations/OrganisationMembers';
 import OrganisationSettings from '../features/organisations/OrganisationSettings';
-import OwnerMfaReminder from '../features/organisations/OwnerMfaReminder';
+import RoleMfaReminder from '../features/organisations/RoleMfaReminder';
 import { getPermissions } from '../features/organisations/permissions';
 import { getErrorMessage } from '../lib/http';
 import { formatDate } from '../lib/format';
@@ -100,13 +100,7 @@ export default function OrganisationDetailsPage() {
             If nobody takes over by {formatDate(organisation.suspendedUntil)}, it will be deleted.
           </p>
         )}
-        {organisation.myRole === 'Owner' && <OwnerMfaReminder isDark={isDark} className="mt-4" />}
-        {organisation.isWaitingForMfa && !organisation.isSuspended && (
-          <p className={`mt-4 ${getNoticeClasses(isDark)}`}>
-            The role {organisation.myRole} works only with two-factor authentication. Until you turn it on, you can do the same as a participant.{' '}
-            <Link to="/account/mfa" className={classes.link}>Set up two-factor authentication</Link>
-          </p>
-        )}
+        {organisation.isWaitingForMfa && <RoleMfaReminder isDark={isDark} className="mt-4" />}
         {actionError && <p role="alert" className={`mt-3 ${classes.error}`}>{actionError}</p>}
       </OrganisationHeader>
       <OrganisationAbout isDark={isDark} organisation={organisation} />

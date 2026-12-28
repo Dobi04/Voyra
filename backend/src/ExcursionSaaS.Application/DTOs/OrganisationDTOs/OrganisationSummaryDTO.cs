@@ -12,5 +12,7 @@
         public decimal AverageRating { get; set; }
         public int RatingsCount { get; set; }
         public double? DistanceKm { get; set; }
+        /// <summary>The requester's own role has no additional rights until they turn MFA on. Says nothing about other people.</summary>
+        public bool IsWaitingForMfa { get; set; }
     }
 }

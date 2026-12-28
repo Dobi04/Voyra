@@ -1,10 +1,11 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import OrganisationCard from '../components/OrganisationCard';
 import { FilterBar } from '../components/FilterBar';
 import { FilterField } from '../components/FilterField';
 import { Pagination } from '../components/Pagination';
 import { getOrganisations } from '../api/organisations';
+import { useAuth } from '../hooks/useAuth';
 import { usePagedQuery } from '../hooks/usePagedQuery';
 import type { LayoutOutletContext } from '../layouts/MainLayout';
 
@@ -15,8 +16,11 @@ export default function OrganisationsPage() {
   const { theme } = useOutletContext<LayoutOutletContext>();
   const isDark = theme === 'dark';
   const [filters, setFilters] = useState({ search: '', type: '' });
-  const loader = useCallback((queryFilters: typeof filters, page: number, pageSize: number) => getOrganisations(queryFilters, page, pageSize), []);
-  const query = usePagedQuery(filters, PAGE_SIZE, loader);
+  // The answer also depends on who asks: it says where the user's own role needs two-factor authentication.
+  const { username } = useAuth();
+  const request = useMemo(() => ({ ...filters, username }), [filters, username]);
+  const loader = useCallback(({ search, type }: typeof request, page: number, pageSize: number) => getOrganisations({ search, type }, page, pageSize), []);
+  const query = usePagedQuery(request, PAGE_SIZE, loader);
   const fieldsClass = `${inputClasses}${isDark ? 'border-slate-700 bg-slate-800 text-white' : 'border-slate-200 bg-white text-slate-900'}`;
 
   return (

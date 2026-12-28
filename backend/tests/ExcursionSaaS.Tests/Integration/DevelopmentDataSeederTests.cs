@@ -34,7 +34,7 @@ public class DevelopmentDataSeederTests(ApiFactory api)
         await api.WithDbAsync(async db =>
         {
             var users = await db.Users.Where(u => u.Username.StartsWith("seed-")).ToListAsync();
-            Assert.Equal(8, users.Count);
+            Assert.Equal(10, users.Count);
             Assert.Equal(Enum.GetValues<Roles>().Order(), users.Select(u => u.Role).Distinct().Order());
 
             var organisations = await db.Organisations.Include(o => o.Members)
@@ -48,7 +48,8 @@ public class DevelopmentDataSeederTests(ApiFactory api)
         foreach (var username in new[]
         {
             DevelopmentDataSeeder.AdminUsername, DevelopmentDataSeeder.OwnerUsername, DevelopmentDataSeeder.UserUsername, DevelopmentDataSeeder.DriverUsername,
-            DevelopmentDataSeeder.ManagerUsername, DevelopmentDataSeeder.ManagerWithoutMfaUsername, DevelopmentDataSeeder.OrganiserUsername, DevelopmentDataSeeder.GuideUsername
+            DevelopmentDataSeeder.ManagerUsername, DevelopmentDataSeeder.ManagerWithoutMfaUsername, DevelopmentDataSeeder.OrganiserUsername, DevelopmentDataSeeder.GuideUsername,
+            DevelopmentDataSeeder.AdminWithoutMfaUsername, DevelopmentDataSeeder.OwnerWithoutMfaUsername
         })
             Assert.Equal(HttpStatusCode.OK,
                 (await client.PostAsJsonAsync("/api/Auth/login", new { username, password = "seed-password" })).StatusCode);
@@ -61,21 +62,33 @@ public class DevelopmentDataSeederTests(ApiFactory api)
         => await Assert.ThrowsAsync<InvalidOperationException>(() => Seed("seed-password", key));
 
     [MySqlFact]
-    public async Task The_mfa_key_turns_mfa_on_for_one_manager_also_when_it_is_added_later()
+    public async Task The_mfa_key_turns_mfa_on_also_when_it_is_added_later_and_leaves_accounts_without_it()
     {
         const string key = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
         await Seed("seed-password");
         await Seed("seed-password", key);
         await Seed("seed-password", key);
 
-        await api.WithDbAsync(async db => Assert.Equal([DevelopmentDataSeeder.ManagerUsername],
-            await db.Users.Where(u => u.Username.StartsWith("seed-") && u.MfaEnabledAt != null).Select(u => u.Username).ToListAsync()));
+        string[] protectedAccounts = [DevelopmentDataSeeder.AdminUsername, DevelopmentDataSeeder.ManagerUsername, DevelopmentDataSeeder.OwnerUsername];
+        await api.WithDbAsync(async db => Assert.Equal(protectedAccounts,
+            await db.Users.Where(u => u.Username.StartsWith("seed-") && u.MfaEnabledAt != null).Select(u => u.Username).Order().ToListAsync()));
 
-        var browser = new Browser(api);
-        var login = await browser.Post("/api/Auth/login", new { username = DevelopmentDataSeeder.ManagerUsername, password = "seed-password" });
-        Assert.Contains("\"mfaRequired\":true", await login.Content.ReadAsStringAsync());
-        var code = new Totp(Base32Encoding.ToBytes(key)).ComputeTotp();
-        Assert.Equal(HttpStatusCode.OK, (await browser.Post("/api/Auth/login/mfa", new { code })).StatusCode);
+        foreach (var username in protectedAccounts)
+        {
+            var browser = new Browser(api);
+            var login = await browser.Post("/api/Auth/login", new { username, password = "seed-password" });
+            Assert.Contains("\"mfaRequired\":true", await login.Content.ReadAsStringAsync());
+            var code = new Totp(Base32Encoding.ToBytes(key)).ComputeTotp();
+            Assert.Equal(HttpStatusCode.OK, (await browser.Post("/api/Auth/login/mfa", new { code })).StatusCode);
+            Assert.Contains("\"mfaSetupRequired\":false", await (await browser.Get("/api/Auth/me")).Content.ReadAsStringAsync());
+        }
+
+        foreach (var username in new[] { DevelopmentDataSeeder.AdminWithoutMfaUsername, DevelopmentDataSeeder.OwnerWithoutMfaUsername })
+        {
+            var browser = new Browser(api);
+            await browser.Post("/api/Auth/login", new { username, password = "seed-password" });
+            Assert.Contains("\"mfaSetupRequired\":true", await (await browser.Get("/api/Auth/me")).Content.ReadAsStringAsync());
+        }
     }
 
     [MySqlFact]

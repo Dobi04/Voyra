@@ -43,7 +43,7 @@ namespace ExcursionSaaS.Infrastructure.Maintenance
         {
             if (!_isEnabled)
             {
-                _logger.LogWarning("Account maintenance is off. Deleted accounts and old audit entries will not be removed.");
+                _logger.LogWarning("Account maintenance is off. Deleted accounts and old audit entries will not be removed, and no reminders are sent.");
                 return;
             }
 
@@ -62,6 +62,7 @@ namespace ExcursionSaaS.Infrastructure.Maintenance
             // Offers first, so an organisation can still get a candidate before anything is deleted.
             await ForEachAsync("process organisation", s => s.FindOrganisationsAsync(), (s, id) => s.ProcessOrganisationAsync(id), stoppingToken);
             await ForEachAsync("send the reminder for offer", s => s.FindRemindersAsync(), (s, id) => s.SendReminderAsync(id), stoppingToken);
+            await ForEachAsync("send the MFA reminder to account", s => s.FindMfaRemindersAsync(), (s, id) => s.SendMfaReminderAsync(id), stoppingToken);
             await ForEachAsync("permanently delete account", s => s.FindDueAccountsAsync(), async (s, id) =>
             {
                 if (await s.DeletePermanentlyAsync(id))

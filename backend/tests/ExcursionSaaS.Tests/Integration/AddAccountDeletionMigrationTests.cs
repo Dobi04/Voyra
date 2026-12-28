@@ -59,6 +59,7 @@ public class AddAccountDeletionMigrationTests
             Assert.Equal((2L, 1L), (Assert.Single(await Read<long>(api, $"SELECT COUNT(*) AS `Value` FROM `OrganisationMember`")), Assert.Single(await Read<long>(api, $"SELECT COUNT(*) AS `Value` FROM `AuditLog`"))));
             var client = api.CreateApiClient();
             Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/Auth/login", new { username = "existing", password = "password1" })).StatusCode);
+            await api.WithDbAsync(db => db.Users.ExecuteUpdateAsync(s => s.SetProperty(u => u.MfaEnabledAt, DateTime.UtcNow))); // The owner needs it.
             Assert.Contains("\"isSuspended\":false", await client.GetStringAsync("/api/Organisation/1"));
 
             // Only one open offer per organisation, and both dates or none.

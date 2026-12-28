@@ -12,8 +12,14 @@ public class SessionValidator : ISessionValidator
         _userRepository = userRepository;
     }
 
-    public async Task<bool> IsValidAsync(string? userId, string? sessionVersion) =>
-        int.TryParse(userId, out var id)
-        && int.TryParse(sessionVersion, out var version)
-        && await _userRepository.GetActiveSessionVersionAsync(id) == version;
+    public async Task<ValidSession?> ValidateAsync(string? userId, string? sessionVersion)
+    {
+        if (!int.TryParse(userId, out var id)
+            || !int.TryParse(sessionVersion, out var version)
+            || await _userRepository.FindActiveSessionAsync(id, OrganisationRolePolicy.RolesBlockedWithoutMfa) is not { } session
+            || session.Version != version)
+            return null;
+
+        return new ValidSession(session.Role, MfaPolicy.MustSetUp(session.Role, session.HasBlockingRole, session.HasMfa));
+    }
 }

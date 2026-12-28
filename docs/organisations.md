@@ -10,8 +10,8 @@ Code: `OrganisationController`, `OrganisationService`, `OrganisationRepository`,
 | Account role (`Roles`) | `Admin`, `User` | What the account may do in the application |
 | Membership role (`OrganisationMemberRole`) | `Owner`, `Manager`, `Organiser`, `Guide`, `Driver`, `Participant` | The person's place in one organisation |
 
-Every signed-in user may create organisations, and manages only those they own. Signing in requires a verified
-email, so creating does not check it again.
+Every signed-in user with [MFA](#roles-and-mfa) may create organisations, and manages only those they own. Signing in
+requires a verified email, so creating does not check it again.
 A role applies only in that organisation. Each member has one role there, and can have another one elsewhere.
 
 ## Who can do what
@@ -30,7 +30,8 @@ A role applies only in that organisation. Each member has one role there, and ca
 | Leave | No (409) | Yes | Yes | If a member | No (404) |
 
 `Organiser`, `Guide` and `Driver` have the same rights as `Participant` for now. A Manager without two-factor
-authentication (MFA) has them too.
+authentication (MFA) has them too. Owners and administrators without MFA [cannot use the application at
+all](authentication.md#required-two-factor-authentication), so the table assumes that they have it.
 
 Opening a hidden private organisation or its list of members returns 404, as if it did not exist.
 
@@ -58,20 +59,40 @@ no other code compares role names, except for `Owner`, which only a transfer cha
   current ones and refuses a difference. This also protects a change that the owner made in the meantime.
 - **Only the owner changes the visibility:** a public organisation lets anyone join and see its members.
 
-### Managers and MFA
+### Roles and MFA
 
-- The role can be given to someone without MFA. Until they turn it on, they have the rights of a participant, and the
-  page shows a message with a link to the setup. Their rights start working immediately after it.
+`MfaRequirement` in `OrganisationRolePolicy` says what happens to a role without MFA:
+
+| Value | Roles | Without MFA |
+| --- | --- | --- |
+| `ForApplication` | Owner | The whole application is [blocked](authentication.md#required-two-factor-authentication) until MFA is on |
+| `ForRights` | Manager | The rights of a participant, with reminders |
+| `None` | Organiser, Guide, Driver, Participant | Nothing changes |
+
+**Nobody becomes an owner without MFA**, because that would block them at once. The API returns 409, and nothing changes:
+
+- Creating an organisation. The page offers the setup instead of the form.
+- A manual transfer. The new owner must turn MFA on first. The organisation stays with the current owner, and nobody
+  else gets an offer.
+- Accepting an [offer](account-deletion.md#who-gets-the-offer). It stays open, and can be declined without MFA.
+
+These checks run while the row of the user is locked, so turning MFA off at the same moment cannot get past them.
+
+**Managers:**
+
+- The role can be given to someone without MFA. Until they turn it on, they have the rights of a participant. Their rights
+  start working immediately after it.
+- Every place that shows such an organisation has a reminder with a link to the setup: Home, Organisations, Joined
+  Organisations, the page of the organisation and an offer to take it over. It cannot be closed. `isWaitingForMfa` in the lists marks only the
+  requester's own role.
+- An email reminds them every 7 days: one email per person, however many organisations there are. It stops when MFA is on,
+  when they are no longer a Manager anywhere, and while the account is deleted. The email about the new role counts as the first
+  one. `AccountMaintenanceJob` sends it: see [the background job](account-deletion.md#the-background-job).
 - The role and the MFA state are read from the database for every request, so a change does not need a new sign-in.
-- While someone is a Manager in any organisation, MFA cannot be turned off. Replacing the app and creating new recovery
-  codes work. This is the same for accounts without a password.
+- While someone is an owner or a Manager in any organisation, MFA cannot be turned off. Replacing the app and creating
+  new recovery codes work. This is the same for accounts without a password.
 - `isWaitingForMfa` in the list of members is sent only to the owner and to that Manager. For others it is left out,
   because it says whose account is less protected.
-
-### Owners and MFA
-
-Every owner without MFA sees a reminder with a link to the setup, on My Organisations and on the page of the organisation.
-It blocks nothing. Requiring MFA is issue 30.
 
 ### Simultaneous changes
 
@@ -113,7 +134,7 @@ the role `Participant`.
 | Members | No | Yes | With "Remove", except for the owner and managers | With "Change role" and "Remove" |
 | Bottom of the page | Nothing | Leave | Leave | Transfer, delete, and why the owner cannot leave |
 
-A Manager without MFA sees the page of a member, with a link to the setup. In a suspended organisation everyone sees the
+A Manager without MFA sees the page of a member, with the reminder. In a suspended organisation everyone sees the
 page of a member, with the reason and the date.
 
 - `features/organisations/permissions.ts` is the only place in the frontend that maps a role to actions. It only
@@ -128,18 +149,20 @@ page of a member, with the reason and the date.
 
 `GET /api/Organisation/{id}/members?page=1&pageSize=10` returns the owner first, then the others by the date they
 joined. A page has up to 100 members. Each one has `memberId` (the user's id, used for removing and transferring),
-`username`, `role` and `joinedAt`, and sometimes [`isWaitingForMfa`](#managers-and-mfa). **Never add the email, name or surname:** every member can read this list.
+`username`, `role` and `joinedAt`, and sometimes [`isWaitingForMfa`](#roles-and-mfa). **Never add the email, name or surname:** every member can read this list.
 
 ## Rules
 
-- **Creating:** the creator becomes the owner and is also added as a member. The organisation is active immediately.
+- **Creating:** needs [MFA](#roles-and-mfa). The creator becomes the owner and is also added as a member. The organisation is
+  active immediately.
 - **Limit:** a user who already owns 2 organisations cannot create another (409). The number is
   `OrganisationService.MaxOwnedOrganisations`. Admins have no limit. Accounts that own more keep them.
 - **Plans:** `Paid` needs a monthly or yearly price above zero. `Free` must not have prices.
 - **Joining:** only public, active organisations. A free plan gives the payment status `Free`, and a
   paid one gives `PendingPayment`. Payments are not implemented, so that status never changes, not even when the
   owner switches the organisation to `Free`.
-- **Transferring:** the new owner must already be a member. The limit does not apply, so a transfer can put someone
+- **Transferring:** the new owner must already be a member and have [MFA](#roles-and-mfa). It happens at once, without asking
+  the new owner. The limit does not apply, so a transfer can put someone
   above it. The previous owner becomes a `Participant`. The new owner gets an email. A deleted account is refused like someone
   who is not a member. When an owner deletes the account, someone must [accept an offer](account-deletion.md#who-gets-the-offer) instead.
 - **Deleting:** removes the row with its memberships, events and notifications.

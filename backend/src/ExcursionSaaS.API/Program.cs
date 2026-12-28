@@ -139,15 +139,25 @@ builder.Services.AddAuthentication(options =>
             }
             return Task.CompletedTask;
         },
-        // The signature proves who issued the token. This checks that it has not been revoked since.
+        // The signature proves who issued the token. This checks what has changed in the database since.
         OnTokenValidated = async context =>
         {
             var validator = context.HttpContext.RequestServices.GetRequiredService<ISessionValidator>();
-            var isValid = await validator.IsValidAsync(
+            var session = await validator.ValidateAsync(
                 context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier),
                 context.Principal?.FindFirstValue(ISessionValidator.VersionClaim));
-            if (!isValid)
+            if (session == null)
+            {
                 context.Fail("The session is no longer valid.");
+                return;
+            }
+
+            // The role in the token can be out of date, and permissions must not outlive it.
+            var identity = (ClaimsIdentity)context.Principal!.Identity!;
+            foreach (var claim in identity.FindAll(ClaimTypes.Role).ToList())
+                identity.RemoveClaim(claim);
+            identity.AddClaim(new Claim(ClaimTypes.Role, session.Role.ToString()));
+            context.HttpContext.Features.Set(session);
         }
     };
 });
@@ -227,6 +237,7 @@ app.UseStaticFiles(new StaticFileOptions
 app.UseRateLimiter();
 
 app.UseAuthentication();
+app.UseMfaSetupGate();
 app.UseAuthorization();
 
 app.MapControllers();

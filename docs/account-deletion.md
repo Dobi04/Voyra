@@ -31,6 +31,8 @@ was told that date. A change of the period applies only to later deletions. New 
 | Without a password | A new [Google confirmation](authentication.md#accounts-without-a-password) |
 | Without a password, with MFA | The Google confirmation and a code from the app or a recovery code |
 
+- Administrators and owners who [must turn MFA on first](authentication.md#required-two-factor-authentication) can still
+  delete the account. The list of members is not available to them, so Voyra decides who gets the organisations.
 - `POST /api/Account/deletion` contains a choice for every organisation of the user. If one is missing, a chosen member has
   left, or an organisation would be deleted without the user knowing it, the API returns 409 and the page loads again.
 - Deactivating the account and starting the transfers is one transaction. `SessionVersion` increases, and the API also
@@ -92,7 +94,8 @@ the user confirms. A Manager who restores their own account in the meantime can 
   `Participant`. The limit of 2 organisations does not apply. `/decline` is final. "Not now" only closes the dialog.
 - Someone else's offer returns 404, and a closed one 409. The time decides, not only the status, so an offer that
   has ended is refused even before the job closes it.
-- A new owner without MFA sees a reminder, as every owner does. Nothing is blocked: see issue 30.
+- Accepting needs [MFA](organisations.md#roles-and-mfa), otherwise it returns 409 and the offer stays open. The email and
+  the page say so. The 7 days do not get longer, so afterwards the next Manager gets the offer. Declining needs no MFA.
 - If the old owner returns before anyone accepts, the offer is cancelled and they stay the owner. Later they
   return as an ordinary member.
 
@@ -101,16 +104,20 @@ refuses two open offers for one organisation.
 
 ## The background job
 
-`AccountMaintenanceJob` runs at the start of the API and every 5 minutes. It ends offers, sends reminders, deletes accounts
-whose time is up, and deletes old audit entries.
+`AccountMaintenanceJob` runs at the start of the API and every 5 minutes. It ends offers, sends reminders about offers,
+reminds [Managers without MFA](organisations.md#roles-and-mfa), deletes accounts whose time is up, and deletes old audit entries.
 
 - Every item has its own transaction and is checked again after locking its rows. It is therefore safe to stop the
   job, repeat it, and run it in several instances. An error is logged with the ID, does not stop the others, and
   the item is tried again in the next run.
 - `AccountMaintenance:Enabled` set to `false` turns it off, for example while examining a copy of the database. **Deleted accounts
-  then stay in the database.** Any value other than `true` or `false` stops the API, so a typing error cannot leave the job on. In
+  then stay in the database, and nobody gets reminders.** Any value other than `true` or `false` stops the API, so a typing error cannot leave the job on. In
   Docker, set `AccountMaintenance__Enabled` in `.env`.
-- A reminder is marked as sent before sending, so it can be lost but not repeated.
+- A reminder is marked as sent before sending, so it can be lost but not repeated. For Managers, one statement checks that
+  the reminder is still due and writes `User.MfaReminderSentAt`, so of several instances only one sends it, also after a
+  restart. One run sends at most 200 (`MfaPolicy.RemindersPerRun`), because the queue of emails is limited.
+- `AccountMaintenanceService.SendMfaReminderAsync` is the only place that reminds Managers. Notifications in the
+  application (issue 57) belong there too.
 
 ### What is deleted
 

@@ -1,4 +1,5 @@
 using ExcursionSaaS.Domain.Entities;
+using ExcursionSaaS.Domain.Enums.Organisations;
 
 namespace ExcursionSaaS.Application.Interfaces.Repositories;
 
@@ -12,6 +13,9 @@ public interface IUserMfaRepository
 
     /// <summary>Which of these users have MFA turned off right now.</summary>
     Task<List<int>> FindUsersWithoutMfaAsync(IReadOnlyCollection<int> userIds);
+
+    /// <summary>Active users without MFA who have one of the roles, and were last reminded at that time or earlier. Each user once.</summary>
+    Task<List<int>> FindUsersToRemindAsync(IReadOnlyCollection<OrganisationMemberRole> roles, DateTime remindedBefore, int count);
     #endregion
 
     #region Command Methods
@@ -33,6 +37,12 @@ public interface IUserMfaRepository
 
     /// <summary>Counts an attempt to confirm a new app.</summary>
     Task<bool> TryUsePendingAttemptAsync(int userId, byte[] pendingSecret, int maxAttempts);
+
+    /// <summary>Checks the same conditions again. False when they no longer hold, or another instance was faster.</summary>
+    Task<bool> TryMarkRemindedAsync(int userId, IReadOnlyCollection<OrganisationMemberRole> roles, DateTime remindedBefore, DateTime now);
+
+    /// <summary>For another email that says the same as a reminder.</summary>
+    Task MarkRemindedAsync(int userId, DateTime now);
 
     /// <summary>Saves everything in one transaction. Returns false when another request changed the setup first.</summary>
     Task<bool> TrySaveChangesAsync();

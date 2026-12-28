@@ -39,7 +39,7 @@ public class AccountConcurrencyTests(ApiFactory api) : AccountDeletionTestBase(a
         for (var round = 0; round < Rounds; round++)
         {
             var owner = await CreateAccount();
-            var (candidate, browser) = await SignInNew();
+            var (candidate, browser) = await SignInNew(hasMfa: true);
             var id = await CreateOrganisation(owner.User, "Public", (candidate, Manager));
             await Delete(owner);
             var (offerId, restore, delays) = (await PendingOffer(id), await LogInToRestore(owner), HeadStarts[round]);
@@ -60,7 +60,7 @@ public class AccountConcurrencyTests(ApiFactory api) : AccountDeletionTestBase(a
         foreach (var isRestoredFirst in new[] { true, false })
         {
             var owner = await CreateAccount();
-            var (candidate, browser) = await SignInNew();
+            var (candidate, browser) = await SignInNew(hasMfa: true);
             var id = await CreateOrganisation(owner.User, "Public", (candidate, Manager));
             await Delete(owner);
             var (offerId, restore) = (await PendingOffer(id), await LogInToRestore(owner));
@@ -91,7 +91,7 @@ public class AccountConcurrencyTests(ApiFactory api) : AccountDeletionTestBase(a
         for (var round = 0; round < Rounds; round++)
         {
             var owner = await CreateAccount();
-            var (candidate, browser) = await SignInNew();
+            var (candidate, browser) = await SignInNew(hasMfa: true);
             var id = await CreateOrganisation(owner.User, "Public", (candidate, Manager));
             await Delete(owner);
             var offerId = await PendingOffer(id);
@@ -112,8 +112,8 @@ public class AccountConcurrencyTests(ApiFactory api) : AccountDeletionTestBase(a
         for (var round = 0; round < Rounds; round++)
         {
             var owner = await CreateAccount();
-            var candidate = await CreateAccount();
-            var (next, _) = await SignInNew();
+            var candidate = await CreateAccount(hasMfa: true);
+            var (next, _) = await SignInNew(hasMfa: true);
             var id = await CreateOrganisation(owner.User, "Public", (candidate.User, Manager), (next, Manager));
             await SetJoined(id, candidate.User, DateTime.UtcNow.AddYears(-1));
             await Delete(owner);
@@ -196,8 +196,8 @@ public class AccountConcurrencyTests(ApiFactory api) : AccountDeletionTestBase(a
     {
         var owner = await CreateAccount();
         var leaving = await CreateAccount();
-        var (first, _) = await SignInNew();
-        var (second, _) = await SignInNew();
+        var (first, _) = await SignInNew(hasMfa: true);
+        var (second, _) = await SignInNew(hasMfa: true);
         var id = await CreateOrganisation(owner.User, "Public", (first, Manager), (second, Manager));
         await SetJoined(id, first, DateTime.UtcNow.AddYears(-1));
         var reminded = await CreateAccount();

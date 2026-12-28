@@ -32,13 +32,16 @@ namespace ExcursionSaaS.API.Controllers
         #region Endpoints
         /// <summary>What will happen, before the user confirms anything.</summary>
         [HttpGet]
+        [AllowWithoutRequiredMfa]
         [EnableRateLimiting("api")]
         public Task<IActionResult> GetPreview() => RunAsync(userId => _deletionService.GetPreviewAsync(userId));
 
         [HttpPost("email-code")]
+        [AllowWithoutRequiredMfa]
         public Task<IActionResult> SendCode() => RunAsync(userId => _deletionService.SendCodeAsync(userId));
 
         [HttpPost]
+        [AllowWithoutRequiredMfa]
         public Task<IActionResult> Delete(DeleteAccountDTO dto) => RunAsync(async userId =>
         {
             var result = await _deletionService.DeleteAsync(userId, dto, Request.Cookies[AuthCookies.GoogleProof]);

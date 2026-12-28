@@ -21,10 +21,10 @@ public class OwnershipOfferApiTests(ApiFactory api) : AccountDeletionTestBase(ap
     private sealed record Team(TestAccount Owner, int Id, (User User, Browser Browser) Oldest, (User User, Browser Browser) Middle,
         (User User, Browser Browser) Newest, (User User, Browser Browser) Organiser);
 
-    private async Task<Team> CreateTeam()
+    private async Task<Team> CreateTeam(bool ownerHasMfa = false)
     {
-        var owner = await CreateAccount();
-        var (newest, middle, oldest, organiser) = (await SignInNew(), await SignInNew(), await SignInNew(), await SignInNew());
+        var owner = await CreateAccount(hasMfa: ownerHasMfa);
+        var (newest, middle, oldest, organiser) = (await SignInNew(hasMfa: true), await SignInNew(hasMfa: true), await SignInNew(hasMfa: true), await SignInNew(hasMfa: true));
         var id = await CreateOrganisation(owner.User, "Public", (organiser.User, OrganisationMemberRole.Organiser), (newest.User, Manager), (middle.User, Manager), (oldest.User, Manager));
         // The other role is the oldest member, and still never gets an offer by itself.
         await SetJoined(id, organiser.User, DateTime.UtcNow.AddYears(-5));
@@ -133,7 +133,7 @@ public class OwnershipOfferApiTests(ApiFactory api) : AccountDeletionTestBase(ap
     {
         var owner = await CreateAccount();
         var managers = new List<(User User, Browser Browser)>();
-        for (var i = 0; i < 6; i++) managers.Add(await SignInNew());
+        for (var i = 0; i < 6; i++) managers.Add(await SignInNew(hasMfa: true));
         var id = await CreateOrganisation(owner.User, "Public", managers.Select(m => (m.User, Manager)).ToArray());
         for (var i = 0; i < managers.Count; i++) await SetJoined(id, managers[i].User, DateTime.UtcNow.AddDays(i - 100));
         var start = StopClock();
@@ -174,7 +174,7 @@ public class OwnershipOfferApiTests(ApiFactory api) : AccountDeletionTestBase(ap
     {
         var owner = await CreateAccount();
         var (manager, managerBrowser) = await SignInNew();
-        var (guide, guideBrowser) = await SignInNew();
+        var (guide, guideBrowser) = await SignInNew(hasMfa: true);
         var chosen = await CreateOrganisation(owner.User, "Public", (guide, OrganisationMemberRole.Guide), (manager, Manager));
         var decided = await CreateOrganisation(owner.User, "Private", (guide, OrganisationMemberRole.Guide), (manager, Manager));
         var hopeless = await CreateOrganisation(owner.User, "Public", (guide, OrganisationMemberRole.Guide));
@@ -198,6 +198,7 @@ public class OwnershipOfferApiTests(ApiFactory api) : AccountDeletionTestBase(ap
 
         // The rest waits together with the account.
         var restored = await Restore(owner);
+        await SetMfa(owner.User, true);
         Assert.Equal(3, JsonDocument.Parse(await AssertStatus(Ok, restored.Browser.Get("/api/Organisation/owned"))).RootElement.GetArrayLength());
         Assert.Equal("Participant", (await Details(restored.Browser, chosen)).GetProperty("myRole").GetString());
         await AssertSuspended(hopeless, guideBrowser, false);
@@ -224,7 +225,7 @@ public class OwnershipOfferApiTests(ApiFactory api) : AccountDeletionTestBase(ap
         await Delete(team.Owner);
         var offerId = await PendingOffer(team.Id);
 
-        await AssertStatus(NoContent, Accept(browser, offerId)); // Without MFA, which stays a reminder.
+        await AssertStatus(NoContent, Accept(browser, offerId));
 
         Assert.Equal(candidate.Id, await OwnerOf(team.Id));
         Assert.Equal((OrganisationMemberRole.Owner, Participant), (await RoleOf(team.Id, candidate), await RoleOf(team.Id, team.Owner.User)));
@@ -238,7 +239,7 @@ public class OwnershipOfferApiTests(ApiFactory api) : AccountDeletionTestBase(ap
         await AssertAudit(team.Id, AuditAction.OwnershipOfferAccepted, "User");
         await AssertAudit(team.Id, AuditAction.OrganisationReactivated, "User");
         Assert.Contains($"\"NewOwnerId\": {candidate.Id}", (await AssertAudit(team.Id, AuditAction.OwnershipTransferred, "User")).NewValues);
-        Assert.Contains("two-factor", await Api.Email.WaitForSubjectAsync(candidate.Email, ReceivedSubject));
+        await Api.Email.WaitForSubjectAsync(candidate.Email, ReceivedSubject);
         await Api.Email.WaitForSubjectAsync(team.Organiser.User.Email, AvailableSubject);
         Assert.Equal(0, Api.Email.Count(team.Owner.User.Email, AvailableSubject));
 
@@ -260,7 +261,7 @@ public class OwnershipOfferApiTests(ApiFactory api) : AccountDeletionTestBase(ap
     [MySqlFact]
     public async Task Restoring_the_account_before_an_answer_cancels_the_offer_and_keeps_the_owner()
     {
-        var team = await CreateTeam();
+        var team = await CreateTeam(ownerHasMfa: true);
         await Delete(team.Owner);
         var offerId = await PendingOffer(team.Id);
 
@@ -389,7 +390,7 @@ public class OwnershipOfferApiTests(ApiFactory api) : AccountDeletionTestBase(ap
     [MySqlFact]
     public async Task Someone_who_joins_while_the_owner_deletes_the_account_does_not_get_into_a_suspended_organisation()
     {
-        var (owner, _) = await SignInNew();
+        var (owner, _) = await SignInNew(hasMfa: true);
         var (user, browser) = await SignInNew();
         var id = await CreateOrganisation(owner);
         Task<HttpResponseMessage> join = null!;
@@ -430,7 +431,7 @@ public class OwnershipOfferApiTests(ApiFactory api) : AccountDeletionTestBase(ap
     public async Task A_candidate_who_deletes_the_account_loses_the_offer_and_a_manager_who_returns_can_get_one()
     {
         var owner = await CreateAccount();
-        var (first, second) = (await CreateAccount(), await CreateAccount());
+        var (first, second) = (await CreateAccount(), await CreateAccount(hasMfa: true));
         var id = await CreateOrganisation(owner.User, "Public", (first.User, Manager), (second.User, Manager));
         await SetJoined(id, first.User, DateTime.UtcNow.AddYears(-1));
         await Delete(second);
@@ -486,7 +487,7 @@ public class OwnershipOfferApiTests(ApiFactory api) : AccountDeletionTestBase(ap
     [MySqlFact]
     public async Task A_manual_transfer_is_immediate_audited_and_tells_the_new_owner()
     {
-        var (owner, browser) = await SignInNew();
+        var (owner, browser) = await SignInNew(hasMfa: true);
         var (next, _) = await SignInNew(hasMfa: true);
         var id = await CreateOrganisation(owner, "Public", (next, Participant));
 
@@ -494,13 +495,13 @@ public class OwnershipOfferApiTests(ApiFactory api) : AccountDeletionTestBase(ap
 
         Assert.Equal(next.Id, await OwnerOf(id));
         await AssertAudit(id, AuditAction.OwnershipTransferred, "User");
-        Assert.DoesNotContain("two-factor", await Api.Email.WaitForSubjectAsync(next.Email, ReceivedSubject));
+        await Api.Email.WaitForSubjectAsync(next.Email, ReceivedSubject);
     }
 
     [MySqlFact]
     public async Task A_transfer_that_started_before_the_new_owner_deleted_the_account_is_refused()
     {
-        var (owner, browser) = await SignInNew();
+        var (owner, browser) = await SignInNew(hasMfa: true);
         var (next, _) = await SignInNew(hasMfa: true);
         var id = await CreateOrganisation(owner, "Public", (next, Participant));
         Task<HttpResponseMessage> transfer = null!;

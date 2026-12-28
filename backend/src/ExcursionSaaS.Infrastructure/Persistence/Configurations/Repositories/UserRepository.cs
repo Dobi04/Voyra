@@ -2,6 +2,7 @@
 using ExcursionSaaS.Application.Interfaces.Repositories;
 using ExcursionSaaS.Domain.Entities;
 using ExcursionSaaS.Domain.Enums.AuditLogs;
+using ExcursionSaaS.Domain.Enums.Organisations;
 using ExcursionSaaS.Domain.Enums.Users;
 using Microsoft.EntityFrameworkCore;
 using MySqlConnector;
@@ -92,10 +93,17 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories
             .Select(u => (int?)u.SessionVersion)
             .FirstOrDefaultAsync();
 
-        public Task<int?> GetActiveSessionVersionAsync(int id) => _appDbContext.Users
-            .Where(u => u.Id == id && u.DeactivatedAt == null)
-            .Select(u => (int?)u.SessionVersion)
-            .FirstOrDefaultAsync();
+        public Task<ActiveSession?> FindActiveSessionAsync(int id, IReadOnlyCollection<OrganisationMemberRole> blockingRoles)
+        {
+            // Organisation.OwnerId decides who the owner is, as everywhere else. The membership only repeats it.
+            var ownersAreBlocked = blockingRoles.Contains(OrganisationMemberRole.Owner);
+            return _appDbContext.Users
+                .Where(u => u.Id == id && u.DeactivatedAt == null)
+                .Select(u => new ActiveSession(u.SessionVersion, u.Role, u.MfaEnabledAt != null,
+                    (ownersAreBlocked && _appDbContext.Organisations.Any(o => o.OwnerId == u.Id))
+                        || _appDbContext.OrganisationMembers.Any(m => m.MemberId == u.Id && blockingRoles.Contains(m.Role))))
+                .FirstOrDefaultAsync();
+        }
 
         public Task<int> CountAuditedAsync(int userId, AuditAction action, DateTime since) =>
             _appDbContext.AuditLogs.CountAsync(a => a.UserId == userId && a.Action == action && a.Timestamp > since);

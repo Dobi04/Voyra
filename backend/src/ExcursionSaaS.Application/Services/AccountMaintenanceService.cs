@@ -16,6 +16,7 @@ public class AccountMaintenanceService : IAccountMaintenanceService
     private readonly IOwnershipRepository _repository;
     private readonly IOrganisationRepository _organisationRepository;
     private readonly IUserRepository _userRepository;
+    private readonly IUserMfaRepository _mfaRepository;
     private readonly IOwnershipTransferProcess _process;
     private readonly IAuditLogRepository _auditLogRepository;
     private readonly ILogoStorage _logoStorage;
@@ -27,6 +28,7 @@ public class AccountMaintenanceService : IAccountMaintenanceService
         IOwnershipRepository repository,
         IOrganisationRepository organisationRepository,
         IUserRepository userRepository,
+        IUserMfaRepository mfaRepository,
         IOwnershipTransferProcess process,
         IAuditLogRepository auditLogRepository,
         ILogoStorage logoStorage,
@@ -37,6 +39,7 @@ public class AccountMaintenanceService : IAccountMaintenanceService
         _repository = repository;
         _organisationRepository = organisationRepository;
         _userRepository = userRepository;
+        _mfaRepository = mfaRepository;
         _process = process;
         _auditLogRepository = auditLogRepository;
         _logoStorage = logoStorage;
@@ -84,7 +87,24 @@ public class AccountMaintenanceService : IAccountMaintenanceService
             return;
 
         _emailQueue.Enqueue(new QueuedEmail(offer.Candidate.Email, OwnershipOfferEmail.Subject(isReminder: true), OwnershipOfferEmail.BuildHtml(
-            isReminder: true, offer.Candidate.Name, offer.Organisation.OrganisationName, offer.ExpiresAt, _links.To(OwnershipOfferEmail.Page))));
+            isReminder: true, offer.Candidate.Name, offer.Organisation.OrganisationName, offer.ExpiresAt, !OrganisationRolePolicy.CanBecomeOwner(offer.Candidate), _links.To(OwnershipOfferEmail.Page))));
+    }
+    #endregion
+
+    #region MFA Reminders
+    public Task<List<int>> FindMfaRemindersAsync() =>
+        _mfaRepository.FindUsersToRemindAsync(OrganisationRolePolicy.RolesRemindedAboutMfa, _time.Now() - MfaPolicy.ReminderInterval, MfaPolicy.RemindersPerRun);
+
+    public async Task SendMfaReminderAsync(int userId)
+    {
+        var now = _time.Now();
+        // Marked before sending: one lost reminder is better than the same one from every instance.
+        if (!await _mfaRepository.TryMarkRemindedAsync(userId, OrganisationRolePolicy.RolesRemindedAboutMfa, now - MfaPolicy.ReminderInterval, now)
+            || await _userRepository.FindByIdAsync(userId) is not { } user)
+            return;
+
+        // The only place where someone is reminded, so other ways, such as the notifications of issue 57, belong here too.
+        _emailQueue.Enqueue(new QueuedEmail(user.Email, MfaReminderEmail.Subject, MfaReminderEmail.BuildHtml(user.Name, _links.To(MfaReminderEmail.Page))));
     }
     #endregion
 

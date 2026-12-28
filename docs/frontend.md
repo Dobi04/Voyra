@@ -38,6 +38,23 @@ and `role`, for display.
 
 An API endpoint should therefore return 403, not 401, when a signed-in user lacks permission.
 
+`refreshSession` in `lib/session.ts` asks `/api/Auth/me` after loading the page and after every sign-in. The interface changes
+only after the answer. Until then, a signed-in user sees "Loading...", never a page that the API would refuse.
+
+### Required two-factor setup
+
+`mfaSetupRequired` from the same answer says that the API [refuses everything except the
+setup](authentication.md#required-two-factor-authentication). `lib/mfaSetup.ts` keeps it in memory only.
+
+- `MainLayout` opens `/account/mfa` instead of every other page and hides the navigation. `/auth/google`, `/account/delete` and
+  `/account/deleted` still open.
+- A 403 with the code `MfaSetupRequired` has the same effect, for example when the user has just become an owner.
+- The requested address is kept in `sessionStorage`, because a Google confirmation leaves the application. `MfaPage` opens it
+  after the recovery codes are saved, not before.
+- When the window gets the focus, a blocked page asks again, because another tab may have finished the setup.
+- When another tab signs in, the page shows "Loading..." until the API has answered. Signing out and a 401 clear the
+  state and the kept address, so neither is left for the next user.
+
 `useAuth` accepts only the roles `User` and `Admin`. A browser may still store the removed `Owner` role, which counts
 as signed out until `/api/Auth/me` answers and corrects the stored values.
 

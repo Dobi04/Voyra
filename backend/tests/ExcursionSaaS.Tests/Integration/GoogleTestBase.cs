@@ -160,8 +160,7 @@ public abstract class GoogleTestBase(ApiFactory api)
     #region Organisations
     protected async Task<(User User, Browser Browser)> SignInNew(bool hasMfa = false, Roles role = Roles.User)
     {
-        var (client, user) = await Api.SignInAsync(role);
-        if (hasMfa) await SetMfa(user, true);
+        var (client, user) = await Api.SignInAsync(role, hasMfa ? true : null);
         var browser = new Browser(Api);
         browser.Cookies["authToken"] = client.DefaultRequestHeaders.GetValues("Cookie").Single()["authToken=".Length..];
         return (user, browser);

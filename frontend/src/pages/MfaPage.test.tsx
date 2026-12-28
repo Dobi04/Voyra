@@ -14,8 +14,10 @@ const codes = ['AAAA-BBBB-CCCC-DDDD', 'EEEE-FFFF-GGGG-HHHH'];
 const open = async (...statuses: object[]) => openWith(null, ...statuses);
 
 const openWith = async (state: object | null, ...statuses: object[]) => {
-  const get = vi.spyOn(apiClient, 'get');
-  statuses.forEach((status) => get.mockResolvedValueOnce({ data: status }));
+  const queue = [...statuses];
+  vi.spyOn(apiClient, 'get').mockImplementation(async (url) => ({
+    data: url === '/api/Auth/me' ? { username: 'ana', role: 'User', mfaSetupRequired: false } : queue.length > 1 ? queue.shift() : queue[0],
+  }));
   renderPage(<MfaPage />, '/', { pathname: '/', state });
   await screen.findByRole('heading', { name: 'Two-factor authentication' });
   return vi.spyOn(apiClient, 'post');

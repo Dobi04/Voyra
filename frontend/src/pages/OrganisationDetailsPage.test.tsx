@@ -137,7 +137,7 @@ describe('a suspended organisation', () => {
     expect(screen.getByText('The ownership is being transferred')).toBeInTheDocument();
     expect(await screen.findByText('petar')).toBeInTheDocument();
     expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Leave organisation']);
-    expect(screen.queryByRole('link', { name: /two-factor/ })).not.toBeInTheDocument();
+    expect(screen.queryAllByRole('link', { name: 'Set up two-factor authentication' })).toHaveLength(role === 'Manager' ? 1 : 0);
 
     await click('Leave organisation');
     expect(dialog().getByText(/You will not be able to see it or join again while it is suspended/)).toBeInTheDocument();

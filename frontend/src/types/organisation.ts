@@ -9,6 +9,8 @@ export type OrganisationSummary = {
   averageRating: number;
   ratingsCount: number;
   distanceKm: number | null;
+  /** The current user's own role there needs two-factor authentication, which is off. */
+  isWaitingForMfa: boolean;
 };
 
 /** A person's place in one organisation, separate from the account role. */
@@ -69,6 +71,7 @@ export type JoinedOrganisation = {
   subscriptionType: 'Free' | 'Paid';
   paymentStatus: string;
   myRole: string;
+  isWaitingForMfa: boolean;
   joinedAt: string;
   suspendedUntil: string | null;
   memberCount: number;

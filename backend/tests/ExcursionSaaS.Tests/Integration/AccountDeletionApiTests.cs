@@ -71,7 +71,10 @@ public class AccountDeletionApiTests(ApiFactory api) : AccountDeletionTestBase(a
 
         Assert.Contains("authToken", browser.Cookies.Keys);
         Assert.DoesNotContain("restoreToken", browser.Cookies.Keys);
-        await AssertStatus(Ok, browser.Get("/api/Account"));
+        // An owner or administrator without MFA is signed in, but must set it up first.
+        var isBlocked = kind is "Owner" or "Admin" && !hasMfa;
+        Assert.Contains($"\"mfaSetupRequired\":{(isBlocked ? "true" : "false")}", await AssertStatus(Ok, browser.Get("/api/Auth/me")));
+        await AssertStatus(isBlocked ? HttpStatusCode.Forbidden : Ok, browser.Get("/api/Account"));
         await AssertStatus(Unauthorized, otherSession.Get("/api/Account")); // Old sessions stay ended.
         var restored = await Reload(user);
         Assert.Equal((null, null, user.Role), (restored.DeactivatedAt, restored.DeletionDueAt, restored.Role));
@@ -358,7 +361,7 @@ public class AccountDeletionApiTests(ApiFactory api) : AccountDeletionTestBase(a
     public async Task A_deleted_user_is_shown_and_counted_nowhere()
     {
         await SignInNew(role: Roles.Admin);
-        var (owner, ownerBrowser) = await SignInNew();
+        var (owner, ownerBrowser) = await SignInNew(hasMfa: true);
         var (visible, _) = await SignInNew();
         var account = await CreateAccount(Roles.Admin);
         var type = NewName();
@@ -440,7 +443,7 @@ public class AccountDeletionApiTests(ApiFactory api) : AccountDeletionTestBase(a
     public async Task Only_memberships_that_still_exist_are_valid_after_restoring()
     {
         var account = await CreateAccount();
-        var (owner, ownerBrowser) = await SignInNew();
+        var (owner, ownerBrowser) = await SignInNew(hasMfa: true);
         var kept = await CreateOrganisation(owner, "Private", (account.User, OrganisationMemberRole.Guide));
         var removed = await CreateOrganisation(owner, "Private", (account.User, Participant));
         var gone = await CreateOrganisation(owner, "Private", (account.User, Participant));
@@ -502,7 +505,7 @@ public class AccountDeletionApiTests(ApiFactory api) : AccountDeletionTestBase(a
     public async Task A_request_that_started_before_the_deletion_neither_creates_nor_joins(bool isCreating)
     {
         var (owner, _) = await SignInNew();
-        var (user, browser) = await SignInNew();
+        var (user, browser) = await SignInNew(hasMfa: true);
         var id = await CreateOrganisation(owner);
 
         Task<HttpResponseMessage> request = null!;
@@ -529,7 +532,7 @@ public class AccountDeletionApiTests(ApiFactory api) : AccountDeletionTestBase(a
         for (var round = 0; round < 4; round++)
         {
             var id = await CreateOrganisation(owner);
-            var account = await CreateAccount();
+            var account = await CreateAccount(hasMfa: true);
             var body = await ConfirmDeletion(account);
             var other = account.Browser.Copy();
 

@@ -195,7 +195,7 @@ public class AccountDeletionService : IAccountDeletionService
         }
     }
 
-    // Nobody has had an offer for an organisation whose owner is active, so there is nobody to skip.
+    // Offers of a manual transfer from before do not count, so there is nobody to skip.
     private Task<User?> FindFirstManagerAsync(int organisationId) =>
         _ownershipRepository.FindNextCandidateAsync(organisationId, OrganisationRolePolicy.SuccessorRoles, since: _time.Now());
 

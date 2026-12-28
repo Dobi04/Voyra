@@ -17,11 +17,11 @@ Code: `AuditSaveChangesInterceptor`, `AuthService`, `MfaService`, `SecondFactorV
   Tokens, codes and the Google ID are never included.
 - **Roles in organisations:** `OrganisationRoleChanged`, saved in the history of the `Organisation`, with the member and
   the names of the old and new role. The automatic entry for `OrganisationMember` has only the number of the role.
-- **Transfers of ownership:** `OwnershipTransferred`, for a manual transfer and an accepted offer, with the IDs of both owners.
+- **Transfers of ownership:** `OwnershipTransferred`, when an offer is accepted, with the IDs of both owners.
 - **[Deleted accounts](account-deletion.md):** `AccountDeletionRequested`, `AccountRestored` and `AccountDeleted` in the
   history of the `User`. `OrganisationSuspended`, `OrganisationReactivated` and `OwnershipOffered`, `...Accepted`, `...Declined`,
   `...Expired` and `...Cancelled` in the history of the `Organisation`. `CausedBy` in the new values is `User` or `System`.
-  They contain only IDs and dates.
+  They contain only IDs and dates, and `OwnershipOffered` also the kind of the offer.
 - **Password resets:** `PasswordReset`, written by `PasswordResetService`. The code and password are never included.
 
 Each entry has the user, IP address, UTC time, and old and new values as JSON. Updates store only

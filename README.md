@@ -286,10 +286,12 @@ All routes start with `/api`. Swagger documents the request and response bodies.
 | `GET`, `POST /Account/deletion`, `POST /Account/deletion/email-code` | Signed in; own account only. Not the last administrator |
 | `GET`, `POST /Auth/restore` | Right after logging in to a deleted account |
 | `GET /Organisation/offers`, `POST /Organisation/offers/{id}/accept`, `/Organisation/offers/{id}/decline` | Signed in; own offers only |
+| `POST /Organisation/offers/{id}/withdraw` | Owner of the organisation |
 | `GET /Organisation`, `/Organisation/top`, `/Organisation/{id}` | Public; private organisations are visible to members only |
 | `GET /Organisation/joined`, `POST /Organisation/{id}/join`, `DELETE /Organisation/{id}/leave` | Signed in |
 | `GET /Organisation/owned`, `POST /Organisation`, `POST /Organisation/logo` | Signed in; creating needs MFA, and a user can own up to 2 organisations then. 10 logos per hour |
-| `DELETE /Organisation/{id}`, `POST /Organisation/{id}/promote/{memberId}` | That organisation's owner, or Admin. A new owner needs MFA |
+| `DELETE /Organisation/{id}` | That organisation's owner, or Admin |
+| `POST /Organisation/{id}/promote/{memberId}` | That organisation's owner. Offers the ownership to a member, who needs MFA to accept |
 | `PUT /Organisation/{id}`, `DELETE /Organisation/{id}/members/{memberId}` | That organisation's owner, or Admin; [partly its managers](docs/organisations.md#who-can-do-what) |
 | `GET /Organisation/{id}/assignable-roles`, `PUT /Organisation/{id}/members/{memberId}/role` | That organisation's owner; 30 changes per hour |
 | `GET /AuditLog`, `/AuditLog/entity/{entityName}/{entityId}`, `/Admin/accounts-without-mfa` | Admin |

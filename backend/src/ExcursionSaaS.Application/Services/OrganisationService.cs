@@ -25,7 +25,6 @@ namespace ExcursionSaaS.Application.Services
         private readonly IEmailQueue _emailQueue;
         private readonly IOwnershipRepository _ownershipRepository;
         private readonly IOwnershipTransferProcess _transferProcess;
-        private readonly IAppLinks _links;
         private readonly TimeProvider _time;
 
         /// <summary>How many organisations an account may own when it creates one. Admins have no limit.</summary>
@@ -43,7 +42,6 @@ namespace ExcursionSaaS.Application.Services
             IEmailQueue emailQueue,
             IOwnershipRepository ownershipRepository,
             IOwnershipTransferProcess transferProcess,
-            IAppLinks links,
             TimeProvider time)
         {
             _organisationRepository = organisationRepository;
@@ -55,7 +53,6 @@ namespace ExcursionSaaS.Application.Services
             _emailQueue = emailQueue;
             _ownershipRepository = ownershipRepository;
             _transferProcess = transferProcess;
-            _links = links;
             _time = time;
         }
         #endregion
@@ -113,7 +110,15 @@ namespace ExcursionSaaS.Application.Services
                 isOwner: organisation.OwnerId == requesterId, isMember: myRole != null);
 
             var isWaitingForMfa = myRole is { } role && OrganisationRolePolicy.For(role).RequiresMfa && !await HasMfaAsync(requesterId);
-            return ToDetailsDTO(organisation, myRole, isWaitingForMfa, await _organisationRepository.CountActiveMembersAsync(organisationId));
+            var details = ToDetailsDTO(organisation, myRole, isWaitingForMfa, await _organisationRepository.CountActiveMembersAsync(organisationId));
+            if (organisation.OwnerId == requesterId && await _ownershipRepository.FindPendingOfferAsync(organisationId) is { } offer && offer.ExpiresAt > _time.Now())
+                details.PendingTransfer = new PendingTransferDTO
+                {
+                    OfferId = offer.Id,
+                    CandidateUsername = offer.Candidate.Username,
+                    ExpiresAt = offer.ExpiresAt.AsUtc()
+                };
+            return details;
         }
 
         public async Task<PagedResponseDTO<OrganisationMemberDTO>> GetMembersAsync(int organisationId, int requesterId, int page, int pageSize)
@@ -305,13 +310,16 @@ namespace ExcursionSaaS.Application.Services
             organisation.Longitude = updateDto.Longitude;
         });
 
-        public Task DeleteOrganisationAsync(int id, int requesterId, Roles requesterRole) => ChangeAsync(id, async organisation =>
+        public Task DeleteOrganisationAsync(int id, int requesterId, Roles requesterRole) => ChangeAndSendAsync(id, async (organisation, emails) =>
         {
             await EnsureCanAsync(OrganisationAction.Delete, organisation, requesterId, requesterRole);
+            // The offer is deleted with the organisation. The owner knows, so only the candidate is told.
+            if (await _ownershipRepository.FindPendingOfferAsync(id) is { } offer)
+                emails.Add(OwnershipTransferProcess.BuildCandidateResultEmail(offer.Candidate, organisation, OwnershipOfferStatus.Cancelled));
             _organisationRepository.Remove(organisation);
         });
 
-        public Task RemoveFromOrganisationAsync(int organisationId, int requesterId, Roles requesterRole, int memberToRemoveId) => ChangeAsync(organisationId, async organisation =>
+        public Task RemoveFromOrganisationAsync(int organisationId, int requesterId, Roles requesterRole, int memberToRemoveId) => ChangeAndSendAsync(organisationId, async (organisation, emails) =>
         {
             var rights = await EnsureCanAsync(OrganisationAction.RemoveMembers, organisation, requesterId, requesterRole);
 
@@ -327,14 +335,14 @@ namespace ExcursionSaaS.Application.Services
                 throw new UnauthorizedAccessException($"Your role does not allow removing a member with the role {membership.Role}.");
 
             _organisationRepository.RemoveMember(membership);
+            if (await _ownershipRepository.FindPendingOfferAsync(organisationId) is { } offer && offer.CandidateId == memberToRemoveId)
+                await _transferProcess.CloseAndContinueAsync(offer, organisation, OwnershipOfferStatus.Cancelled, CreateActor(requesterId), emails);
         });
 
-        public async Task TransferOwnershipAsync(int organisationId, int requesterId, Roles requesterRole, int newOwnerId)
-        {
-            QueuedEmail? email = null;
-
+        /// <summary>Only makes an offer. The ownership changes when the member accepts it: see OwnershipOfferService.</summary>
+        public Task OfferOwnershipAsync(int organisationId, int requesterId, Roles requesterRole, int newOwnerId) =>
             // The new owner is locked too, so the account cannot be deleted at the same moment.
-            await ChangeAsync(organisationId, lockedUserId: newOwnerId, change: async organisation =>
+            ChangeAndSendAsync(organisationId, lockedUserId: newOwnerId, change: async (organisation, emails) =>
             {
                 await EnsureCanAsync(OrganisationAction.TransferOwnership, organisation, requesterId, requesterRole);
 
@@ -345,24 +353,9 @@ namespace ExcursionSaaS.Application.Services
                 if (organisation.Members.All(m => m.MemberId != newOwnerId)
                     || await _userRepository.FindByIdAsync(newOwnerId) is not { DeactivatedAt: null } newOwner)
                     throw new InvalidOperationException(NotAMemberMessage);
-                // The transfer is immediate, so without this check it would lock the member out without their consent.
-                if (!OrganisationRolePolicy.CanBecomeOwner(newOwner))
-                    throw new InvalidOperationException(
-                        "This member cannot become the owner yet, because owners need two-factor authentication. Ask them to turn it on, and then try again.");
-
-                await _auditLogRepository.AddAsync(new AuditActor(requesterId, _currentUserService.Username ?? string.Empty, _currentUserService.IpAddress)
-                    .Entry(nameof(Organisation), organisation.Id, AuditAction.OwnershipTransferred, DateTime.UtcNow,
-                        new { PreviousOwnerId = organisation.OwnerId, NewOwnerId = newOwnerId }));
-                OwnershipTransferProcess.ChangeOwner(organisation, newOwnerId);
-
-                email = new QueuedEmail(newOwner.Email, OwnershipReceivedEmail.Subject, OwnershipReceivedEmail.BuildHtml(newOwner.Name,
-                    organisation.OrganisationName, _links.To($"/organisations/{organisation.Id}")));
+                // Whether they have MFA is checked when they accept. The owner does not learn it here.
+                await _transferProcess.OfferTransferAsync(organisation, newOwner, CreateActor(requesterId), emails);
             });
-
-            // Only after the change is saved.
-            if (email != null)
-                _emailQueue.Enqueue(email);
-        }
         #endregion
 
         #region Member Roles
@@ -482,6 +475,16 @@ namespace ExcursionSaaS.Application.Services
                 await change(organisation);
                 await _organisationRepository.SaveChangesAsync();
             });
+
+        /// <summary>The same, and sends the collected emails only after the change is saved.</summary>
+        private async Task ChangeAndSendAsync(int organisationId, Func<Organisation, List<QueuedEmail>, Task> change, int? lockedUserId = null)
+        {
+            List<QueuedEmail> emails = [];
+            await ChangeAsync(organisationId, organisation => change(organisation, emails), lockedUserId);
+            emails.ForEach(_emailQueue.Enqueue);
+        }
+
+        private AuditActor CreateActor(int requesterId) => new(requesterId, _currentUserService.Username ?? string.Empty, _currentUserService.IpAddress);
 
         private static OrganisationMemberRole? GetRoleOf(Organisation organisation, int userId)
         {

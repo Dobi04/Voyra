@@ -11,7 +11,7 @@ Code: `AccountDeletionService`, `AccountRestoreService`, `OwnershipTransferProce
 | Period | Value |
 | --- | --- |
 | Restoring the account | 30 days |
-| Answering an offer to take over an organisation | 7 days, but never longer than the 30 days |
+| Answering an offer to take over an organisation of a deleted account | 7 days, but never longer than the 30 days |
 | Reminder about an offer | Once, 1 day before it ends |
 | Shortest offer. With less time left, nobody gets a new one | 3 days |
 | Deletions of one account | 3 per hour, because each one sends emails to all members |
@@ -90,7 +90,7 @@ If there is no candidate, the organisation waits together with the account and i
 the user confirms. A Manager who restores their own account in the meantime can still get an offer.
 
 - Offers are on My Organisations. The email only leads there: opening a link never accepts anything.
-- `POST /api/Organisation/offers/{id}/accept` makes the same change as a manual transfer: the old owner becomes a
+- `POST /api/Organisation/offers/{id}/accept` makes the same change as an accepted [transfer](organisations.md#transferring-the-ownership): the old owner becomes a
   `Participant`. The limit of 2 organisations does not apply. `/decline` is final. "Not now" only closes the dialog.
 - Someone else's offer returns 404, and a closed one 409. The time decides, not only the status, so an offer that
   has ended is refused even before the job closes it.
@@ -99,12 +99,15 @@ the user confirms. A Manager who restores their own account in the meantime can 
 - If the old owner returns before anyone accepts, the offer is cancelled and they stay the owner. Later they
   return as an ordinary member.
 
-`OwnershipOffer` stores the offers. `PendingOrganisationId` is a computed column with a unique index, so the database also
+An open offer of a [transfer](organisations.md#transferring-the-ownership) ends when the owner deletes the account. It does not count as an offer for that
+deletion, so the same person can get a new one.
+
+`OwnershipOffer` stores the offers of both kinds. `PendingOrganisationId` is a computed column with a unique index, so the database also
 refuses two open offers for one organisation.
 
 ## The background job
 
-`AccountMaintenanceJob` runs at the start of the API and every 5 minutes. It ends offers, sends reminders about offers,
+`AccountMaintenanceJob` runs at the start of the API and every 5 minutes. It ends offers of both kinds, sends reminders about them,
 reminds [Managers without MFA](organisations.md#roles-and-mfa), deletes accounts whose time is up, and deletes old audit entries.
 
 - Every item has its own transaction and is checked again after locking its rows. It is therefore safe to stop the

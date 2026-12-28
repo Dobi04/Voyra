@@ -11,6 +11,7 @@ const details = {
   subscriptionType: 'Free', monthlyPrice: null, yearlyPrice: null, membersCount: 3, averageRating: 4.5, ratingsCount: 7,
   isSuspended: false, suspendedUntil: null,
   latitude: 44.8, longitude: 20.4, createdAt: '2026-09-05T10:00:00Z',
+  pendingTransfer: null as object | null,
 };
 const members = [
   { memberId: 1, username: 'olga', role: 'Owner', joinedAt: '2026-09-05T10:00:00Z' },
@@ -321,14 +322,14 @@ describe('actions that ask first', () => {
     expect(screen.queryByText('user11')).not.toBeInTheDocument();
   });
 
-  it('transfers to a member from a later page', async () => {
+  it('offers it to a member from a later page', async () => {
     const post = vi.spyOn(apiClient, 'post').mockResolvedValue({});
     server.members = elevenMembers;
     await openAs('Owner');
     await click('Transfer ownership');
     await userEvent.click(await dialog().findByRole('button', { name: 'Next' }));
     await userEvent.click(await dialog().findByRole('radio', { name: /user11/ }));
-    await clickInDialog('Transfer ownership');
+    await clickInDialog('Send offer');
     await waitFor(() => expect(post).toHaveBeenCalledWith('/api/Organisation/5/promote/11'));
   });
 
@@ -344,22 +345,51 @@ describe('actions that ask first', () => {
     expect(leave).toHaveBeenCalledWith('/api/Organisation/5/leave');
   });
 
-  it('transfers to a chosen member and then shows the page of a participant', async () => {
+  it('sends an offer to a chosen member, stays the owner and can withdraw it', async () => {
     const post = vi.spyOn(apiClient, 'post').mockResolvedValue({});
     await openAs('Owner');
     await click('Transfer ownership');
 
     expect(await dialog().findAllByRole('radio')).toHaveLength(2); // Not the owner.
-    expect(dialog().getByText('you will become a regular participant')).toBeInTheDocument();
-    expect(dialog().getByRole('button', { name: 'Transfer ownership' })).toBeDisabled();
+    expect(dialog().getByText('you become a regular participant')).toBeInTheDocument();
+    expect(dialog().getByRole('button', { name: 'Send offer' })).toBeDisabled();
     await userEvent.click(dialog().getByRole('radio', { name: /petar/ }));
-    server.details = { ...server.details, ownerId: 2, myRole: 'Participant' };
-    await clickInDialog('Transfer ownership');
+    server.details = { ...server.details, pendingTransfer: { offerId: 9, candidateUsername: 'petar', expiresAt: '2027-01-04T10:00:00Z' } };
+    await clickInDialog('Send offer');
 
-    expect(await screen.findByRole('button', { name: 'Leave organisation' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Edit|Remove|Delete|Transfer/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('petar is now the owner. You are a participant.');
-    expect(post).toHaveBeenCalledWith('/api/Organisation/5/promote/2');
+    expect(await screen.findByText(/^Offered to petar, who can answer until/)).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('The offer was sent to petar. You stay the owner until they accept it.');
+    expect(post).toHaveBeenCalledExactlyOnceWith('/api/Organisation/5/promote/2');
+    expect(screen.queryByRole('button', { name: 'Transfer ownership' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete organisation' })).toBeInTheDocument();
+
+    post.mockRejectedValueOnce(apiError(500, { message: 'Server down' }));
+    await click('Withdraw offer');
+    await clickInDialog('Withdraw offer');
+    expect(await dialog().findByRole('alert')).toHaveTextContent('Server down');
+
+    server.details = { ...server.details, pendingTransfer: null };
+    await clickInDialog('Withdraw offer');
+    expect(await screen.findByRole('button', { name: 'Transfer ownership' })).toBeInTheDocument();
+    expect(post).toHaveBeenLastCalledWith('/api/Organisation/offers/9/withdraw');
+    expect(screen.getByRole('status')).toHaveTextContent('The offer was withdrawn. You are still the owner.');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['accepted', 404, { ownerId: 2, myRole: 'Participant' }, 'The offer can no longer be withdrawn.', 'Leave organisation'],
+    ['declined', 409, {}, 'This offer is no longer open.', 'Transfer ownership'],
+  ])('shows the current state when the offer was %s before withdrawing', async (_, status, change, text, button) => {
+    await openAs('Owner', { pendingTransfer: { offerId: 9, candidateUsername: 'petar', expiresAt: '2027-01-04T10:00:00Z' } });
+    vi.spyOn(apiClient, 'post').mockRejectedValue(apiError(status, { message: 'This offer is no longer open.' }));
+    await click('Withdraw offer');
+    server.details = { ...server.details, ...change, pendingTransfer: null };
+    await clickInDialog('Withdraw offer');
+
+    expect(await screen.findByRole('button', { name: button })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(text);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Offered to/)).not.toBeInTheDocument();
   });
 
   it('says that there is nobody to transfer to', async () => {
@@ -367,7 +397,7 @@ describe('actions that ask first', () => {
     await openAs('Owner');
     await click('Transfer ownership');
     expect(await dialog().findByText(/There is nobody to transfer to/)).toBeInTheDocument();
-    expect(dialog().getByRole('button', { name: 'Transfer ownership' })).toBeDisabled();
+    expect(dialog().getByRole('button', { name: 'Send offer' })).toBeDisabled();
   });
 
   it('deletes only after the name is typed', async () => {

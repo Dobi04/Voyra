@@ -2,7 +2,7 @@ using System.Net;
 
 namespace ExcursionSaaS.Application.Emails;
 
-/// <summary>Tells a member that they are the new owner, after a manual transfer or an accepted offer.</summary>
+/// <summary>Tells a member that they are the new owner, after they accepted an offer.</summary>
 public static class OwnershipReceivedEmail
 {
     public const string Subject = "You are now the owner of an organisation";
@@ -16,8 +16,8 @@ public static class OwnershipReceivedEmail
             title: Subject,
             name,
             intro,
-            note: "You can edit the organisation, manage its members and their roles, and transfer or delete it.",
-            footer: "If you did not expect this, you can transfer the ownership to another member.",
+            note: "You can edit the organisation, manage its members and their roles, and delete it. You can also offer it to another member, who must accept it.",
+            footer: "You get this email because you accepted the offer.",
             button: new EmailButton(url, "Open the organisation"));
     }
 }

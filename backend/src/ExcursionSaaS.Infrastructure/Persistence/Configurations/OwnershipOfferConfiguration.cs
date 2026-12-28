@@ -14,6 +14,7 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations
 
             builder.HasKey(o => o.Id);
             builder.Property(o => o.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
+            builder.Property(o => o.Kind).HasConversion<string>().HasMaxLength(20).IsRequired();
 
             builder.HasOne(o => o.Organisation)
                 .WithMany()

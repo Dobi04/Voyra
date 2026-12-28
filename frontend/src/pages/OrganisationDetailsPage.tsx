@@ -113,7 +113,8 @@ export default function OrganisationDetailsPage() {
           isDark={isDark}
           organisation={organisation}
           permissions={permissions}
-          onTransferred={(newOwner) => refresh(`${newOwner} is now the owner. You are a participant.`)}
+          onOfferChanged={refresh}
+          onOfferClosed={(text) => { setMessage(null); setActionError(text); void load(true); }}
           onLeft={() => navigate('/joined-organisations')}
           onDeleted={() => navigate('/my-organisations')}
         />

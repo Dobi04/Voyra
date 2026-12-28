@@ -99,12 +99,12 @@ public static class OrganisationRolePolicy
             [OrganisationMemberRole.Participant] = Participant
         };
 
-    /// <summary>Administrators manage every organisation, but only its owner assigns roles.</summary>
+    /// <summary>Administrators manage every organisation, but only its owner assigns roles and gives it to someone else.</summary>
     public static readonly OrganisationRoleRules Administrator = new()
     {
         Description = "Administrator of the application.",
         Mfa = MfaRequirement.None, // The account role decides this, see MfaPolicy.
-        Actions = [.. Enum.GetValues<OrganisationAction>().Where(action => action != OrganisationAction.AssignRoles)],
+        Actions = [.. Enum.GetValues<OrganisationAction>().Where(action => action is not (OrganisationAction.AssignRoles or OrganisationAction.TransferOwnership))],
         WorksWhileInactive = true,
         RemovableRoles = EveryoneButOwner
     };

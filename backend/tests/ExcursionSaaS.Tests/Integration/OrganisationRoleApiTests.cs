@@ -71,7 +71,7 @@ public class OrganisationRoleApiTests(ApiFactory api) : GoogleTestBase(api)
     }
 
     [MySqlFact]
-    public async Task An_admin_who_is_not_the_owner_keeps_the_old_rights_but_assigns_no_roles()
+    public async Task An_admin_who_is_not_the_owner_manages_the_organisation_but_neither_assigns_roles_nor_gives_it_away()
     {
         var (owner, _) = await SignInNew(hasMfa: true);
         var (target, _) = await SignInNew(hasMfa: true);
@@ -83,7 +83,9 @@ public class OrganisationRoleApiTests(ApiFactory api) : GoogleTestBase(api)
         await AssertStatus(Forbidden, SetRole(browser, id, target, "Guide"));
         await AssertStatus(HttpStatusCode.NoContent, Edit(browser, id, Body(visibility: "Private", monthlyPrice: 20)));
         await AssertStatus(HttpStatusCode.OK, Remove(browser, id, manager));
-        await AssertStatus(HttpStatusCode.OK, Transfer(browser, id, target));
+        await AssertStatus(Forbidden, Transfer(browser, id, target));
+        await AssertStatus(Forbidden, Transfer(browser, id, admin));
+        Assert.False(await Query(db => db.OwnershipOffers.AnyAsync(o => o.OrganisationId == id)));
         await AssertStatus(HttpStatusCode.NoContent, Delete(browser, id));
 
         // As an owner, an admin assigns roles like every other owner.
@@ -254,16 +256,20 @@ public class OrganisationRoleApiTests(ApiFactory api) : GoogleTestBase(api)
     }
 
     [MySqlFact]
-    public async Task Simultaneous_transfers_and_role_changes_always_leave_exactly_one_owner()
+    public async Task Simultaneous_transfers_answers_and_role_changes_always_leave_exactly_one_owner()
     {
         var (owner, browser) = await SignInNew(hasMfa: true);
         for (var round = 0; round < 8; round++)
         {
-            var (next, _) = await SignInNew(hasMfa: true);
+            var (next, nextBrowser) = await SignInNew(hasMfa: true);
             var (other, _) = await SignInNew(hasMfa: true);
             var id = await CreateOrganisation(owner, "Public", (next, OrganisationMemberRole.Participant), (other, OrganisationMemberRole.Participant));
 
-            var responses = await Task.WhenAll(SetRole(browser, id, next, "Driver"), Transfer(browser, id, next), Transfer(browser, id, other), Remove(browser, id, next));
+            await AssertStatus(HttpStatusCode.OK, Transfer(browser, id, next));
+            var offer = await Query(db => db.OwnershipOffers.Where(o => o.OrganisationId == id).Select(o => o.Id).SingleAsync());
+
+            var responses = await Task.WhenAll(SetRole(browser, id, next, "Driver"), nextBrowser.Post($"/api/Organisation/offers/{offer}/accept"),
+                browser.Post($"/api/Organisation/offers/{offer}/withdraw"), Transfer(browser, id, other), Remove(browser, id, next));
 
             Assert.All(responses, r => Assert.True((int)r.StatusCode < 500));
             var organisation = await Query(db => db.Organisations.Include(o => o.Members).SingleAsync(o => o.Id == id));

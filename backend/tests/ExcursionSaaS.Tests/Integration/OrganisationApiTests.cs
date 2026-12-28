@@ -193,6 +193,7 @@ public class OrganisationApiTests(ApiFactory api)
         await first.PostAsync($"/api/Organisation/{id}/join", null);
         await last.PostAsync($"/api/Organisation/{id}/join", null);
         await AssertStatus(HttpStatusCode.OK, owner.PostAsync($"/api/Organisation/{id}/promote/{lastUser.Id}", null));
+        await AcceptOnlyOffer(last);
 
         var pages = new List<JsonElement>();
         for (var page = 1; page <= 2; page++)
@@ -282,6 +283,12 @@ public class OrganisationApiTests(ApiFactory api)
         await api.WithDbAsync(async db => Assert.Equal(2, await db.Organisations.CountAsync(o => o.OwnerId == account.Id)));
     }
 
+    private static async Task AcceptOnlyOffer(HttpClient candidate)
+    {
+        var offer = Assert.Single((await candidate.GetFromJsonAsync<JsonElement>("/api/Organisation/offers")).EnumerateArray());
+        await AssertStatus(HttpStatusCode.NoContent, candidate.PostAsync($"/api/Organisation/offers/{offer.GetProperty("id").GetInt32()}/accept", null));
+    }
+
     [MySqlFact]
     public async Task Admins_have_no_limit()
     {
@@ -301,6 +308,7 @@ public class OrganisationApiTests(ApiFactory api)
         await next.PostAsync($"/api/Organisation/{id}/join", null);
 
         await AssertStatus(HttpStatusCode.OK, owner.PostAsync($"/api/Organisation/{id}/promote/{nextUser.Id}", null));
+        await AcceptOnlyOffer(next);
 
         Assert.Equal(3, (await next.GetFromJsonAsync<JsonElement>("/api/Organisation/owned")).GetArrayLength());
         await AssertStatus(HttpStatusCode.Conflict, next.PostAsJsonAsync("/api/Organisation", Body(NewName())));
@@ -316,6 +324,7 @@ public class OrganisationApiTests(ApiFactory api)
 
         await AssertStatus(HttpStatusCode.Forbidden, next.PostAsync($"/api/Organisation/{id}/promote/{nextUser.Id}", null));
         await AssertStatus(HttpStatusCode.OK, owner.PostAsync($"/api/Organisation/{id}/promote/{nextUser.Id}", null));
+        await AcceptOnlyOffer(next);
 
         await AssertStatus(HttpStatusCode.Forbidden, owner.DeleteAsync($"/api/Organisation/{id}"));
         Assert.Single((await next.GetFromJsonAsync<JsonElement>("/api/Organisation/owned")).EnumerateArray());

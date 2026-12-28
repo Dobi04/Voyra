@@ -302,13 +302,14 @@ namespace ExcursionSaaS.API.Controllers
             }
         }
 
+        /// <summary>Offers the ownership to a member. Nothing changes until they accept it.</summary>
         [HttpPost("{id:int}/promote/{memberId:int}")]
         [Authorize]
         public async Task<IActionResult> TransferOwnership(int id, int memberId)
         {
             try
             {
-                await _organisationService.TransferOwnershipAsync(id, GetUserId(), GetUserRole(), memberId);
+                await _organisationService.OfferOwnershipAsync(id, GetUserId(), GetUserRole(), memberId);
                 return Ok();
             }
             catch (KeyNotFoundException ex)

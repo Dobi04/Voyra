@@ -6,7 +6,7 @@ using System.Security.Claims;
 
 namespace ExcursionSaaS.API.Controllers
 {
-    /// <summary>The offers of the signed-in user to take over an organisation.</summary>
+    /// <summary>Offers to take over an organisation. OrganisationController makes those of a manual transfer.</summary>
     [ApiController]
     [Authorize]
     [EnableRateLimiting("api")]
@@ -31,6 +31,10 @@ namespace ExcursionSaaS.API.Controllers
 
         [HttpPost("{offerId:int}/decline")]
         public Task<IActionResult> Decline(int offerId) => RunAsync(() => _offerService.DeclineAsync(offerId, GetUserId()));
+
+        /// <summary>For the owner of the organisation, not for the person who has the offer.</summary>
+        [HttpPost("{offerId:int}/withdraw")]
+        public Task<IActionResult> Withdraw(int offerId) => RunAsync(() => _offerService.WithdrawAsync(offerId, GetUserId()));
         #endregion
 
         #region Helpers

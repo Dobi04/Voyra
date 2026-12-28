@@ -53,7 +53,9 @@ export default function OrganisationSettings({ isDark, organisation, permissions
         <ConfirmDialog isDark={isDark} title="Leave organisation" confirmLabel="Leave organisation" busyLabel="Leaving..." errorMessage="Failed to leave the organisation." onConfirm={async () => { await leaveOrganisation(organisation.id); onLeft(); }} onClose={close}>
           <p>
             You will no longer be a member of <strong className={`wrap-anywhere ${classes.title}`}>{organisation.organisationName}</strong>.{' '}
-            {organisation.visibility === 'Private'
+            {organisation.isSuspended
+              ? 'You will not be able to see it or join again while it is suspended.'
+              : organisation.visibility === 'Private'
               ? 'The organisation is private, so you will not be able to see it or join again on your own.'
               : 'You can join again later while the organisation is public.'}
           </p>

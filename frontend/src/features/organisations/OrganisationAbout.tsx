@@ -14,7 +14,7 @@ export default function OrganisationAbout({ isDark, organisation }: Props) {
   const classes = getFormClasses(isDark);
   const details = [
     { label: 'Plan', value: describePlan(organisation) },
-    { label: 'Owner', value: organisation.ownerUsername },
+    { label: 'Owner', value: organisation.ownerUsername ?? 'The ownership is being transferred' },
     { label: 'Created', value: formatDate(organisation.createdAt) },
   ];
 

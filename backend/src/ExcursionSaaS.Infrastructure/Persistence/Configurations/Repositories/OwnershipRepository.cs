@@ -137,6 +137,9 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories
                 .OrderBy(o => o.ExpiresAt).ThenBy(o => o.Id)
                 .ToListAsync();
 
+        public Task<int> CountTransferOffersAsync(int organisationId, DateTime since) =>
+            _appDbContext.OwnershipOffers.CountAsync(o => o.OrganisationId == organisationId && o.Kind == OwnershipOfferKind.Transfer && o.CreatedAt > since);
+
         public void Add(OwnershipOffer offer) => _appDbContext.OwnershipOffers.Add(offer);
 
         public Task SaveChangesAsync() => _appDbContext.SaveChangesAsync();
@@ -145,7 +148,8 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories
         #region Maintenance
         public Task<List<int>> FindOrganisationsToProcessAsync(DateTime now, IReadOnlyList<OrganisationMemberRole> roles) =>
             _appDbContext.Organisations
-                .Where(o => o.Owner.DeactivatedAt != null && o.Owner.DeletionDueAt > now)
+                .Where(o => (o.Owner.DeactivatedAt != null && o.Owner.DeletionDueAt > now)
+                    || (o.Owner.DeactivatedAt == null && _appDbContext.OwnershipOffers.Any(offer => offer.OrganisationId == o.Id && offer.Status == OwnershipOfferStatus.Pending)))
                 .Where(o => !_appDbContext.OwnershipOffers.Any(offer => offer.OrganisationId == o.Id
                     && offer.Status == OwnershipOfferStatus.Pending
                     && offer.ExpiresAt > now

@@ -61,12 +61,12 @@ public class AccountMaintenanceService : IAccountMaintenanceService
                 List<QueuedEmail> collected = [];
                 var organisation = await _organisationRepository.GetOrganisationByIdAsync(organisationId);
                 var now = _time.Now();
-                if (organisation == null || !OrganisationSuspension.IsSuspended(organisation))
+                if (organisation == null)
                     return collected;
 
                 var offer = await _repository.FindPendingOfferAsync(organisationId);
                 if (offer == null)
-                    // For example a Manager who has restored their account since the last candidate declined.
+                    // For example a Manager who has restored their account since the last candidate declined. Does nothing while there is an owner.
                     await _process.TryOfferNextAsync(organisation, collected);
                 else if (offer.ExpiresAt <= now)
                     await _process.CloseAndContinueAsync(offer, organisation, OwnershipOfferStatus.Expired, AuditActor.System, collected);
@@ -86,8 +86,7 @@ public class AccountMaintenanceService : IAccountMaintenanceService
         if (!await _repository.TryMarkRemindedAsync(offerId, _time.Now()) || await _repository.FindOfferAsync(offerId) is not { } offer)
             return;
 
-        _emailQueue.Enqueue(new QueuedEmail(offer.Candidate.Email, OwnershipOfferEmail.Subject(isReminder: true), OwnershipOfferEmail.BuildHtml(
-            isReminder: true, offer.Candidate.Name, offer.Organisation.OrganisationName, offer.ExpiresAt, !OrganisationRolePolicy.CanBecomeOwner(offer.Candidate), _links.To(OwnershipOfferEmail.Page))));
+        _emailQueue.Enqueue(OwnershipTransferProcess.BuildOfferEmail(offer, offer.Organisation.OrganisationName, offer.Candidate, isReminder: true, _links));
     }
     #endregion
 

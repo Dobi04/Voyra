@@ -9,7 +9,7 @@ public sealed record RowLocks(IReadOnlyCollection<int> OrganisationIds, IReadOnl
 /// <summary>Someone who gets an email about an organisation.</summary>
 public sealed record MemberContact(int UserId, string Name, string Email);
 
-/// <summary>Deleted accounts, and the organisations that wait for a new owner because of them.</summary>
+/// <summary>Deleted accounts, and offers to take over organisations.</summary>
 public interface IOwnershipRepository
 {
     #region Locks
@@ -48,12 +48,17 @@ public interface IOwnershipRepository
     Task<OwnershipOffer?> FindPendingOfferAsync(int organisationId);
     /// <summary>With their organisations, for the page and for closing them.</summary>
     Task<List<OwnershipOffer>> GetPendingOffersAsync(int candidateId);
+    /// <summary>How many times the owner has offered the organisation since then, whatever became of the offers.</summary>
+    Task<int> CountTransferOffersAsync(int organisationId, DateTime since);
     void Add(OwnershipOffer offer);
     Task SaveChangesAsync();
     #endregion
 
     #region Maintenance
-    /// <summary>Organisations without an owner whose open offer has ended or no longer has the right candidate, or that have no open offer.</summary>
+    /// <summary>
+    /// Organisations whose open offer has ended or no longer has the right candidate, and those without an owner that have
+    /// no open offer.
+    /// </summary>
     Task<List<int>> FindOrganisationsToProcessAsync(DateTime now, IReadOnlyList<OrganisationMemberRole> roles);
     Task<List<int>> FindOffersToRemindAsync(DateTime now, DateTime expiresBefore);
     /// <summary>False when another instance has already sent the reminder, or the offer has been closed.</summary>

@@ -323,6 +323,11 @@ namespace ExcursionSaaS.Infrastructure.Migrations
                     b.Property<bool>("IsChosenByOwner")
                         .HasColumnType("tinyint(1)");
 
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
                     b.Property<int>("OrganisationId")
                         .HasColumnType("int");
 

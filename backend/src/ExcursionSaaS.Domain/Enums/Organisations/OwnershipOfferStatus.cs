@@ -7,7 +7,7 @@ namespace ExcursionSaaS.Domain.Enums.Organisations
         Accepted = 1,
         Declined = 2,
         Expired = 3,
-        /// <summary>The owner came back, or the candidate can no longer take over.</summary>
+        /// <summary>The owner came back or withdrew it, or the candidate can no longer take over.</summary>
         Cancelled = 4
     }
 }

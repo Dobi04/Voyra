@@ -42,11 +42,11 @@ describe('MyOrganisationsPage', () => {
   });
 
   describe('offers to take over an organisation', () => {
-    const offer = { id: 9, organisationId: 5, organisationName: 'Tours', organisationLogo: null, expiresAt: '2027-01-02T10:00:00Z' };
+    const offer = { id: 9, kind: 'OwnerLeft', organisationId: 5, organisationName: 'Tours', organisationLogo: null, expiresAt: '2027-01-02T10:00:00Z' };
     const owned = { id: 5, organisationName: 'Tours', visibility: 'Public', membersCount: 2, type: 'Hiking' };
 
-    const open = async (isMfaOn = true) => {
-      const data = { offers: [offer] as object[], owned: [] as object[] };
+    const open = async (isMfaOn = true, kind = 'OwnerLeft') => {
+      const data = { offers: [{ ...offer, kind }] as object[], owned: [] as object[] };
       vi.spyOn(apiClient, 'get').mockImplementation(async (url) => ({
         data: url.endsWith('/offers') ? data.offers : url.endsWith('/owned') ? data.owned : { enabledAt: isMfaOn ? '2026-12-26T10:00:00Z' : null },
       }));
@@ -66,6 +66,21 @@ describe('MyOrganisationsPage', () => {
       await userEvent.click(dialog.getByRole('button', { name: 'Decline' }));
       expect(await screen.findByText('You declined to take over Tours.')).toBeInTheDocument();
       expect(post).toHaveBeenCalledExactlyOnceWith('/api/Organisation/offers/9/decline');
+    });
+
+    it('says who offers it, what an owner is responsible for and that it can be passed on', async () => {
+      const { dialog } = await open(true, 'Transfer');
+      expect(screen.getByRole('heading', { name: 'Tours is offered to you' })).toBeInTheDocument();
+      expect(dialog.getByText(/^Its owner wants to transfer it to you/)).toHaveTextContent('responsible for its costs, such as a subscription');
+      expect(dialog.getByText(/offer it to another member, who must accept it too/)).toBeInTheDocument();
+      expect(dialog.getByText(/stays with its current owner/)).toBeInTheDocument();
+      expect(dialog.queryByText(/has left Voyra/)).not.toBeInTheDocument();
+    });
+
+    it('does not promise that an organisation without an owner stays with someone', async () => {
+      const { dialog } = await open();
+      expect(dialog.getByText(/has left Voyra/)).toBeInTheDocument();
+      expect(dialog.queryByText(/stays with its current owner/)).not.toBeInTheDocument();
     });
 
     it('accepts, and shows the organisation', async () => {

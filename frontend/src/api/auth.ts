@@ -3,9 +3,12 @@ import { apiClient } from './client';
 type MessageResult = { message: string };
 export type SignedInUser = { username: string; role: string };
 
+/** A correct login may still need a second step, or a decision to restore a deleted account. Then nobody is signed in yet. */
+export type LoginResult = SignedInUser & { mfaRequired: boolean; restoreRequired: boolean };
+
 /** The second step of a login. The first one leaves a short-lived cookie that the API reads here. */
-export async function loginWithMfa(code: string): Promise<SignedInUser> {
-  const response = await apiClient.post<SignedInUser>('/api/Auth/login/mfa', { code });
+export async function loginWithMfa(code: string): Promise<LoginResult> {
+  const response = await apiClient.post<LoginResult>('/api/Auth/login/mfa', { code });
   return response.data;
 }
 

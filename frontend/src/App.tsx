@@ -11,6 +11,8 @@ import PaymentsPage from './pages/PaymentsPage';
 import AdminPage from './pages/AdminPage';
 import AccountPage from './pages/AccountPage';
 import MfaPage from './pages/MfaPage';
+import DeleteAccountPage from './pages/DeleteAccountPage';
+import AccountDeletedPage from './pages/AccountDeletedPage';
 import GooglePage from './pages/GooglePage';
 import GoogleReturnPage from './pages/GoogleReturnPage';
 import AccountsWithoutMfaPage from './pages/AccountsWithoutMfaPage';
@@ -49,6 +51,7 @@ function App() {
         <Route element={<MainLayout />}>
           <Route path="/" element={<HomePage />} />
           <Route path="/auth/google" element={<GoogleReturnPage />} />
+          <Route path="/account/deleted" element={<AccountDeletedPage />} />
           <Route path="/organisations" element={<OrganisationsPage />} />
           <Route path="/organisations/:id" element={<OrganisationDetailsPage />} />
           {/* The old address, kept for saved links. */}
@@ -61,6 +64,7 @@ function App() {
             <Route path="/account" element={<AccountPage />} />
             <Route path="/account/mfa" element={<MfaPage />} />
             <Route path="/account/google" element={<GooglePage />} />
+            <Route path="/account/delete" element={<DeleteAccountPage />} />
           </Route>
 
           <Route element={<RequireAdmin />}>

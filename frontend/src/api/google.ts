@@ -1,5 +1,5 @@
 import { apiClient } from './client';
-import type { SignedInUser } from './auth';
+import type { LoginResult, SignedInUser } from './auth';
 import type { GoogleAction, GoogleRegistration, GoogleResult } from '../types/google';
 import type { IdentityConfirmation } from '../types/mfa';
 
@@ -31,8 +31,8 @@ export async function registerWithGoogle(data: GoogleRegistration): Promise<Sign
 }
 
 /** Connects Google to the account with the same email. With MFA, nothing is connected before the second step. */
-export async function linkGoogle(password: string): Promise<SignedInUser & { mfaRequired: boolean }> {
-  return (await apiClient.post<SignedInUser & { mfaRequired: boolean }>(`${authUrl}/link`, { password })).data;
+export async function linkGoogle(password: string): Promise<LoginResult> {
+  return (await apiClient.post<LoginResult>(`${authUrl}/link`, { password })).data;
 }
 
 export const sendGoogleConnectCode = () => postForMessage(`${accountUrl}/connect/email-code`);

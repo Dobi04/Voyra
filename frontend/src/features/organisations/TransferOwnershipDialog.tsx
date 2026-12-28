@@ -33,6 +33,7 @@ export default function TransferOwnershipDialog({ isDark, organisation, onClose,
         <p>
           <strong className={`wrap-anywhere ${classes.title}`}>{newOwner?.username ?? 'The member you choose'}</strong> will become the owner, and <strong className={classes.title}>you will become a regular participant</strong>.
           You will no longer be able to edit or delete the organisation or remove members, and only the new owner can give the ownership back.
+          The new owner needs two-factor authentication. If they have not turned it on yet, nothing changes.
         </p>
       )}
     </ConfirmDialog>

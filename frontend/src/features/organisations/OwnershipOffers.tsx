@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import { acceptOwnershipOffer, declineOwnershipOffer, getOwnershipOffers } from '../../api/ownershipOffers';
 import Dialog from '../../components/Dialog';
 import OrganisationLogo from '../../components/OrganisationLogo';
+import { useMfaStatus } from '../../hooks/useMfaStatus';
 import { formatTimestamp } from '../../lib/format';
 import { getErrorMessage } from '../../lib/http';
 import { getFormClasses } from '../../lib/themeClasses';
 import type { OwnershipOffer } from '../../types/organisation';
-import OwnerMfaReminder from './OwnerMfaReminder';
+import OwnerMfaNotice from './OwnerMfaNotice';
 
 type Props = { isDark: boolean; onAccepted: () => void };
 
@@ -48,6 +49,7 @@ export default function OwnershipOffers({ isDark, onAccepted }: Props) {
             <div className="min-w-0">
               <h2 className={`font-bold wrap-anywhere ${classes.title}`}>{offer.organisationName} needs a new owner</h2>
               <p className={`mt-1 text-sm ${classes.text}`}>You can take over until {formatTimestamp(offer.expiresAt)}.</p>
+              <OfferMfaReminder isDark={isDark} />
             </div>
           </div>
           <button type="button" onClick={() => setOpened(offer)} aria-label={`Answer the offer for ${offer.organisationName}`} className={`shrink-0 ${classes.primaryButton}`}>Answer</button>
@@ -67,10 +69,18 @@ export default function OwnershipOffers({ isDark, onAccepted }: Props) {
   );
 }
 
+/** On the card too, because a Manager without two-factor authentication is reminded wherever the organisation is shown. */
+function OfferMfaReminder({ isDark }: { isDark: boolean }) {
+  const { isOff } = useMfaStatus();
+  if (!isOff) return null;
+  return <div className="mt-3"><OwnerMfaNotice isDark={isDark}>Turn it on before you accept.</OwnerMfaNotice></div>;
+}
+
 type DialogProps = { isDark: boolean; offer: OwnershipOffer; onClose: () => void; onAccepted: () => void; onDeclined: () => void; onFailed: () => void };
 
 function OfferDialog({ isDark, offer, onClose, onAccepted, onDeclined, onFailed }: DialogProps) {
   const classes = getFormClasses(isDark);
+  const mfa = useMfaStatus();
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -92,12 +102,12 @@ function OfferDialog({ isDark, offer, onClose, onAccepted, onDeclined, onFailed 
       <div className={`space-y-4 text-sm leading-6 ${classes.text}`}>
         <p>Its owner has left Voyra. If you accept, you become the owner right away: you manage the organisation and its members, and you can also delete it or transfer it to someone else.</p>
         <p>You can answer until <strong className={classes.title}>{formatTimestamp(offer.expiresAt)}</strong>. "Not now" only closes this window. "Decline" is final.</p>
-        <OwnerMfaReminder isDark={isDark}>Owners should protect their account with two-factor authentication. You can accept now and set it up later.</OwnerMfaReminder>
+        {mfa.isOff && <OwnerMfaNotice isDark={isDark}>Turn it on first, and then come back to accept. You can decline without it.</OwnerMfaNotice>}
         {error && <p role="alert" className={classes.error}>{error}</p>}
         <div className="flex flex-col gap-3 sm:flex-row sm:justify-end">
           <button type="button" onClick={onClose} disabled={isBusy} className={classes.secondaryButton}>Not now</button>
           <button type="button" onClick={() => answer(declineOwnershipOffer, onDeclined)} disabled={isBusy} className={classes.dangerButton}>Decline</button>
-          <button type="button" onClick={() => answer(acceptOwnershipOffer, onAccepted)} disabled={isBusy} className={classes.primaryButton}>Accept</button>
+          {!mfa.isOff && <button type="button" onClick={() => answer(acceptOwnershipOffer, onAccepted)} disabled={isBusy || mfa.isLoading} className={classes.primaryButton}>Accept</button>}
         </div>
       </div>
     </Dialog>

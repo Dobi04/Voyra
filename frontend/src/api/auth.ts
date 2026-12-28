@@ -22,8 +22,11 @@ export async function resetPassword(data: { email: string; code: string; newPass
   return response.data.message;
 }
 
+/** With mfaSetupRequired, the API refuses everything except the setup of two-factor authentication. */
+export type CurrentUser = SignedInUser & { mfaSetupRequired: boolean };
+
 /** Null when nobody is signed in. */
-export async function getCurrentUser(): Promise<SignedInUser | null> {
-  const { username, role } = (await apiClient.get<{ username: string | null; role: string | null }>('/api/Auth/me')).data;
-  return username && role ? { username, role } : null;
+export async function getCurrentUser(): Promise<CurrentUser | null> {
+  const { username, role, mfaSetupRequired } = (await apiClient.get<{ username: string | null; role: string | null; mfaSetupRequired: boolean }>('/api/Auth/me')).data;
+  return username && role ? { username, role, mfaSetupRequired } : null;
 }

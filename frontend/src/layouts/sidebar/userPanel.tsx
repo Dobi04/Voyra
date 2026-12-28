@@ -11,12 +11,13 @@ type Props = {
   isLoggedIn: boolean;
   username: string;
   role: string;
+  mustSetUpMfa: boolean;
   onNavigate: () => void;
   onLogout: () => void;
   onOpenAuth: (mode: 'signin' | 'login') => void;
 };
 
-export default function UserPanel({ classes, isCollapsed, isLoggedIn, username, role, onNavigate, onLogout, onOpenAuth }: Props) {
+export default function UserPanel({ classes, isCollapsed, isLoggedIn, username, role, mustSetUpMfa, onNavigate, onLogout, onOpenAuth }: Props) {
   if (isCollapsed) return null; // Keep the collapsed sidebar focused on navigation icons.
 
   if (isLoggedIn) {
@@ -28,13 +29,13 @@ export default function UserPanel({ classes, isCollapsed, isLoggedIn, username, 
           <p className={`mt-2 text-[10px] uppercase tracking-[0.18em] ${classes.subtleText}`}>Role</p>
           <p className="text-sm font-medium text-brand-400">{role || 'User'}</p>
         </div>
-        <Link
+        {!mustSetUpMfa && <Link
           to="/account"
           onClick={onNavigate}
           className={`block w-full rounded-2xl border px-4 py-3 text-center text-sm font-semibold transition ${classes.secondaryButton}`}
         >
           My account
-        </Link>
+        </Link>}
         <button
           type="button"
           onClick={onLogout}

@@ -5,9 +5,11 @@ import { deleteAccount, getDeletionPreview, sendDeletionCode } from '../api/acco
 import ConfirmIdentityForm from '../features/account/ConfirmIdentityForm';
 import { clearChoices, readChoices, saveChoices, type SuccessorChoices } from '../features/account/deletion/savedChoices';
 import SuccessorChoice, { type Successor } from '../features/account/deletion/SuccessorChoice';
+import { useMfaSetup } from '../hooks/useMfaSetup';
 import type { LayoutOutletContext } from '../layouts/MainLayout';
 import { formatDate } from '../lib/format';
 import { getErrorMessage } from '../lib/http';
+import { MFA_SETUP_PATH } from '../lib/mfaSetup';
 import { clearSignedInUser } from '../lib/session';
 import { getFormClasses } from '../lib/themeClasses';
 import type { AccountDeletionPreview } from '../types/accountDeletion';
@@ -22,6 +24,8 @@ export default function DeleteAccountPage() {
   const isDark = outletContext?.theme === 'dark';
   const classes = getFormClasses(isDark);
   const navigate = useNavigate();
+  const { isRequired: mustSetUpMfa } = useMfaSetup();
+  const previousPage = mustSetUpMfa ? MFA_SETUP_PATH : '/account';
   const isConfirmedWithGoogle = (useLocation().state as GoogleLocationState)?.confirmedAction === 'AccountDelete';
   const [preview, setPreview] = useState<AccountDeletionPreview | null>(null);
   // Only a return from Google continues with earlier choices.
@@ -54,7 +58,7 @@ export default function DeleteAccountPage() {
 
   const cancel = () => {
     clearChoices();
-    void navigate('/account');
+    void navigate(previousPage);
   };
 
   const handleDelete = async (confirmation: IdentityConfirmation) => {
@@ -83,7 +87,7 @@ export default function DeleteAccountPage() {
   return (
     <section className="space-y-4" aria-label="Delete account page">
       <div className={classes.card}>
-        <Link to="/account" onClick={clearChoices} className={`text-sm ${classes.link}`}>Back to my account</Link>
+        <Link to={previousPage} onClick={clearChoices} className={`text-sm ${classes.link}`}>{mustSetUpMfa ? 'Back to two-factor authentication' : 'Back to my account'}</Link>
         <h1 className={`mt-3 text-2xl font-black ${classes.title}`}>Delete account</h1>
         <ul className={`mt-3 list-disc space-y-2 pl-5 text-sm leading-6 ${classes.text}`}>
           <li>You will be signed out everywhere, and other people will no longer see you.</li>
@@ -103,9 +107,10 @@ export default function DeleteAccountPage() {
                 They will be suspended until someone takes over: members can only read them, and nobody else sees them. Each person who gets an offer has up to 7 days to answer.
                 You lose an organisation as soon as someone accepts. If you restore your account before that, you stay the owner.
               </p>
+              {mustSetUpMfa && <p className={`mt-2 text-sm leading-6 ${classes.text}`}>To choose who should take over, turn on two-factor authentication first. Without it, Voyra decides.</p>}
               <ul className="mt-4 space-y-3">
                 {organisations.map((organisation) => (
-                  <SuccessorChoice key={organisation.organisationId} isDark={isDark} organisation={organisation} deletionDate={preview.deletionDate} successor={choices[organisation.organisationId] ?? null} onChange={(successor) => choose(organisation.organisationId, successor)} />
+                  <SuccessorChoice key={organisation.organisationId} isDark={isDark} organisation={organisation} deletionDate={preview.deletionDate} canChoose={!mustSetUpMfa} successor={choices[organisation.organisationId] ?? null} onChange={(successor) => choose(organisation.organisationId, successor)} />
                 ))}
               </ul>
             </div>

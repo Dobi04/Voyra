@@ -16,35 +16,11 @@ import AccountDeletedPage from './pages/AccountDeletedPage';
 import GooglePage from './pages/GooglePage';
 import GoogleReturnPage from './pages/GoogleReturnPage';
 import AccountsWithoutMfaPage from './pages/AccountsWithoutMfaPage';
-import { apiClient } from './api/client';
-import axios from 'axios';
+import { refreshSession } from './lib/session';
 
 function App() {
-  useEffect(() => {
-    const clear = () => {
-      localStorage.removeItem('username');
-      localStorage.removeItem('role');
-    };
-    apiClient
-      .get('/api/Auth/me')
-      .then((response) => {
-        const { username, role } = response.data;
-        if (username && role) {
-          localStorage.setItem('username', username);
-          localStorage.setItem('role', role);
-        } else {
-          clear();
-        }
-        window.dispatchEvent(new Event('auth:changed'));
-      })
-      .catch((error) =>{
-        if (axios.isAxiosError(error) && error.response?.status === 401) {
-        clear();
-        window.dispatchEvent(new Event('auth:changed'));
-        }
-      })
-  }, []);
-  
+  useEffect(() => { void refreshSession(); }, []);
+
   return (
     <BrowserRouter>
       <Routes>

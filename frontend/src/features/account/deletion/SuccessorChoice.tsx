@@ -13,13 +13,15 @@ type Props = {
   isDark: boolean;
   organisation: OrganisationToTransfer;
   deletionDate: string;
+  /** The list of members is not available before a required setup of two-factor authentication. */
+  canChoose: boolean;
   /** Null means that Voyra decides. */
   successor: Successor | null;
   onChange: (successor: Successor | null) => void;
 };
 
 /** Who is asked first to take over one organisation. */
-export default function SuccessorChoice({ isDark, organisation, deletionDate, successor, onChange }: Props) {
+export default function SuccessorChoice({ isDark, organisation, deletionDate, canChoose, successor, onChange }: Props) {
   const classes = getFormClasses(isDark);
   const [isChoosing, setIsChoosing] = useState(false);
   const { organisationName, otherMembersCount, firstCandidate } = organisation;
@@ -41,7 +43,7 @@ export default function SuccessorChoice({ isDark, organisation, deletionDate, su
             : <>Voyra decides: {strong(firstCandidate!)} gets the first offer, then the other Managers, by how long they have been members.</>}
         </p>
       )}
-      {otherMembersCount > 0 && (
+      {canChoose && otherMembersCount > 0 && (
         <div className="mt-3 flex flex-wrap gap-2">
           <button type="button" onClick={() => setIsChoosing(true)} aria-label={`Choose a member of ${organisationName}`} className={classes.secondaryButton}>{successor ? 'Choose someone else' : 'Choose a member'}</button>
           {successor && <button type="button" onClick={() => onChange(null)} aria-label={`Let Voyra decide about ${organisationName}`} className={classes.secondaryButton}>Let Voyra decide</button>}

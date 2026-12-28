@@ -1,12 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useOutletContext } from 'react-router-dom';
 import { createRecoveryCodes, disableMfa, getMfaStatus, sendMfaSetupCode, startMfaReplacement, startMfaSetup } from '../api/mfa';
 import ConfirmIdentityForm from '../features/account/ConfirmIdentityForm';
 import ConnectAppForm from '../features/account/mfa/ConnectAppForm';
+import MfaSetupNotice from '../features/account/mfa/MfaSetupNotice';
 import RecoveryCodesPanel from '../features/account/mfa/RecoveryCodesPanel';
+import { useMfaSetup } from '../hooks/useMfaSetup';
 import type { LayoutOutletContext } from '../layouts/MainLayout';
 import { formatDate } from '../lib/format';
 import { getErrorMessage } from '../lib/http';
+import { takeReturnPath } from '../lib/mfaSetup';
+import { refreshSession } from '../lib/session';
 import { getFormClasses } from '../lib/themeClasses';
 import type { GoogleAction, GoogleLocationState } from '../types/google';
 import type { IdentityConfirmation, MfaSetup, MfaStatus } from '../types/mfa';
@@ -42,6 +46,7 @@ export default function MfaPage() {
   // Set after a return from Google, which confirmed one action. The API checks it again.
   const navigate = useNavigate();
   const confirmedAction = (useLocation().state as GoogleLocationState)?.confirmedAction;
+  const { isRequired: mustSetUp } = useMfaSetup();
   const [step, setStep] = useState<Step>(() => {
     const action = (Object.keys(googleActions) as Action[]).find((key) => googleActions[key] === confirmedAction);
     return action ? { name: 'identity', action } : { name: 'overview' };
@@ -58,6 +63,21 @@ export default function MfaPage() {
       .catch((requestError: unknown) => { if (isCurrent) showLoadingError(requestError); });
     return () => { isCurrent = false; };
   }, []);
+
+  // The setup was finished in another tab, or is no longer required. While the app is being confirmed here, the recovery
+  // codes may be on their way, so leaving must wait.
+  const wasRequired = useRef(false);
+  useEffect(() => {
+    if (mustSetUp) wasRequired.current = true;
+    if (mustSetUp || !wasRequired.current || step.name === 'app' || step.name === 'codes') return;
+    wasRequired.current = false;
+    const returnPath = takeReturnPath();
+    if (returnPath) void navigate(returnPath, { replace: true });
+    else {
+      setStep({ name: 'overview' });
+      getMfaStatus().then(setStatus).catch(showLoadingError);
+    }
+  }, [mustSetUp, step.name, navigate]);
 
   const finish = async (text: string) => {
     setMessage(text);
@@ -84,6 +104,15 @@ export default function MfaPage() {
     else await finish('The new authenticator app is connected. Your recovery codes have not changed.');
   };
 
+  /** Turning it on opens the rest of the application, and the page that was asked for. Not before the codes are saved. */
+  const finishSetup = async () => {
+    // Asked again even if the setup is no longer required: another request may already have noticed that MFA is on.
+    await refreshSession();
+    const returnPath = takeReturnPath();
+    if (returnPath) return void navigate(returnPath, { replace: true });
+    await finish('Two-factor authentication is on.');
+  };
+
   const cancel = () => setStep({ name: 'overview' });
 
   if (error) return <p role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-700">{error}</p>;
@@ -94,8 +123,8 @@ export default function MfaPage() {
   return (
     <section className="space-y-4" aria-label="Two-factor authentication page">
       <div className={classes.card}>
-        <Link to="/account" className={`text-sm ${classes.link}`}>Back to my account</Link>
-        <div className="mt-3 flex flex-wrap items-center gap-3">
+        {!mustSetUp && <Link to="/account" className={`text-sm ${classes.link}`}>Back to my account</Link>}
+        <div className={`${mustSetUp ? '' : 'mt-3 '}flex flex-wrap items-center gap-3`}>
           <h1 className={`text-2xl font-black ${classes.title}`}>Two-factor authentication</h1>
           <span className={classes.badge}>{isOn ? 'On' : 'Off'}</span>
         </div>
@@ -103,6 +132,8 @@ export default function MfaPage() {
           Logging in also needs a code from an app on your phone, so a stolen password or Google account is not enough.
         </p>
       </div>
+
+      {mustSetUp && !isOn && step.name !== 'codes' && <MfaSetupNotice isDark={isDark} />}
 
       <div className={classes.card}>
         {step.name === 'overview' && (
@@ -155,7 +186,7 @@ export default function MfaPage() {
         {step.name === 'codes' && (
           <>
             <h2 className={`text-lg font-bold ${classes.title}`}>Your recovery codes</h2>
-            <RecoveryCodesPanel isDark={isDark} codes={step.codes} onDone={() => finish(isOn ? 'Your new recovery codes are active.' : 'Two-factor authentication is on.')} />
+            <RecoveryCodesPanel isDark={isDark} codes={step.codes} onDone={() => isOn ? finish('Your new recovery codes are active.') : finishSetup()} />
           </>
         )}
       </div>

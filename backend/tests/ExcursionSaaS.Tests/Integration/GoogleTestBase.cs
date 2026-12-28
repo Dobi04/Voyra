@@ -1,6 +1,7 @@
 using ExcursionSaaS.Application.Interfaces.Security;
 using ExcursionSaaS.Domain.Entities;
 using ExcursionSaaS.Domain.Enums.AuditLogs;
+using ExcursionSaaS.Domain.Enums.Organisations;
 using ExcursionSaaS.Domain.Enums.Users;
 using ExcursionSaaS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -154,6 +155,37 @@ public abstract class GoogleTestBase(ApiFactory api)
         await Return(browser, Api.Google.Approve(await Start(browser, $"{Account}/connect/start"), profile));
         return browser;
     }
+    #endregion
+
+    #region Organisations
+    protected async Task<(User User, Browser Browser)> SignInNew(bool hasMfa = false, Roles role = Roles.User)
+    {
+        var (client, user) = await Api.SignInAsync(role);
+        if (hasMfa) await SetMfa(user, true);
+        var browser = new Browser(Api);
+        browser.Cookies["authToken"] = client.DefaultRequestHeaders.GetValues("Cookie").Single()["authToken=".Length..];
+        return (user, browser);
+    }
+
+    protected Task SetMfa(User user, bool isOn) => Api.WithDbAsync(db =>
+        db.Users.Where(u => u.Id == user.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.MfaEnabledAt, isOn ? DateTime.UtcNow : null)));
+
+    protected async Task<int> CreateOrganisation(User owner, string visibility = "Public", params (User User, OrganisationMemberRole Role)[] members)
+    {
+        var organisation = new Organisation
+        {
+            OrganisationName = "Tours", OrganisationDescription = "About", OwnerId = owner.Id, Type = "Hiking",
+            Visibility = Enum.Parse<OrganisationVisibility>(visibility), SubscriptionType = OrganisationSubscriptionType.Paid, MonthlyPrice = 10,
+            Members = [new OrganisationMember { MemberId = owner.Id, Role = OrganisationMemberRole.Owner }]
+        };
+        foreach (var (user, role) in members)
+            organisation.Members.Add(new OrganisationMember { MemberId = user.Id, Role = role });
+        await Api.WithDbAsync(async db => { db.Organisations.Add(organisation); await db.SaveChangesAsync(); });
+        return organisation.Id;
+    }
+
+    protected Task<OrganisationMemberRole> RoleOf(int id, User user) =>
+        Query(db => db.OrganisationMembers.Where(m => m.OrganisationId == id && m.MemberId == user.Id).Select(m => m.Role).SingleAsync());
     #endregion
 
     #region Database

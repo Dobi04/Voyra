@@ -26,7 +26,7 @@ public class MfaApiTests(ApiFactory api)
 
     private async Task<User> CreateUser(Roles role = Roles.User)
     {
-        var (client, user) = await api.SignInAsync(role);
+        var (client, user) = await api.SignInAsync(role, hasMfa: false);
         client.Dispose();
         using var scope = api.Services.CreateScope();
         var hash = scope.ServiceProvider.GetRequiredService<IPasswordHasher>().Hash(Password);
@@ -252,7 +252,10 @@ public class MfaApiTests(ApiFactory api)
         { "PUT", "/api/Organisation/1" }, { "DELETE", "/api/Organisation/1" },
         { "POST", "/api/Organisation/1/join" }, { "DELETE", "/api/Organisation/1/leave" },
         { "DELETE", "/api/Organisation/1/members/1" }, { "POST", "/api/Organisation/1/promote/1" },
-        { "GET", "/api/Organisation/1/assignable-roles" }, { "PUT", "/api/Organisation/1/members/1/role" }
+        { "GET", "/api/Organisation/1/assignable-roles" }, { "PUT", "/api/Organisation/1/members/1/role" },
+        { "GET", "/api/Organisation/offers" }, { "POST", "/api/Organisation/offers/1/accept" }, { "POST", "/api/Organisation/offers/1/decline" },
+        { "POST", "/api/Organisation/offers/1/withdraw" },
+        { "GET", "/api/Account/deletion" }, { "POST", "/api/Account/deletion/email-code" }, { "POST", "/api/Account/deletion" }
     };
 
     [MySqlFact]

@@ -23,6 +23,9 @@ namespace ExcursionSaaS.Application.Services
         private readonly IAuditLogRepository _auditLogRepository;
         private readonly ICurrentUserService _currentUserService;
         private readonly IEmailQueue _emailQueue;
+        private readonly IOwnershipRepository _ownershipRepository;
+        private readonly IOwnershipTransferProcess _transferProcess;
+        private readonly TimeProvider _time;
 
         /// <summary>How many organisations an account may own when it creates one. Admins have no limit.</summary>
         public const int MaxOwnedOrganisations = 2;
@@ -36,7 +39,10 @@ namespace ExcursionSaaS.Application.Services
             IUserMfaRepository mfaRepository,
             IAuditLogRepository auditLogRepository,
             ICurrentUserService currentUserService,
-            IEmailQueue emailQueue)
+            IEmailQueue emailQueue,
+            IOwnershipRepository ownershipRepository,
+            IOwnershipTransferProcess transferProcess,
+            TimeProvider time)
         {
             _organisationRepository = organisationRepository;
             _notificationRepository = notificationRepository;
@@ -45,6 +51,9 @@ namespace ExcursionSaaS.Application.Services
             _auditLogRepository = auditLogRepository;
             _currentUserService = currentUserService;
             _emailQueue = emailQueue;
+            _ownershipRepository = ownershipRepository;
+            _transferProcess = transferProcess;
+            _time = time;
         }
         #endregion
 
@@ -52,6 +61,7 @@ namespace ExcursionSaaS.Application.Services
         public async Task<List<JoinedOrganisationDTO>> GetJoinedOrganisationsAsync(int requesterId)
         {
             var memberships = await _organisationRepository.GetMembershipsByUserAsync(requesterId);
+            var isWaitingForMfa = memberships.Any(m => OrganisationRolePolicy.For(m.Role).RequiresMfa) && !await HasMfaAsync(requesterId);
             var unreadNotificationsCount = await _notificationRepository.GetUnreadNotificationCountsForUserAsync(requesterId);
 
             return memberships.Select(m => new JoinedOrganisationDTO
@@ -65,7 +75,9 @@ namespace ExcursionSaaS.Application.Services
                 SubscriptionType = m.SubscriptionType.ToString(),
                 PaymentStatus = m.PaymentStatus.ToString(),
                 MyRole = m.Role.ToString(),
+                IsWaitingForMfa = isWaitingForMfa && OrganisationRolePolicy.For(m.Role).RequiresMfa,
                 JoinedAt = m.JoinedAt,
+                SuspendedUntil = m.SuspendedUntil?.AsUtc(),
                 MemberCount = m.MemberCount,
                 UnreadNotificationsCount = unreadNotificationsCount.GetValueOrDefault(m.OrganisationId, 0)
             }).ToList();
@@ -77,15 +89,15 @@ namespace ExcursionSaaS.Application.Services
             return owned.Select(ToSummaryDTO).ToList();
         }
 
-        public async Task<List<OrganisationSummaryDTO>> GetTopOrganisationsAsync(double? latitude, double? longitude, int count = 10)
+        public async Task<List<OrganisationSummaryDTO>> GetTopOrganisationsAsync(double? latitude, double? longitude, int count, int requesterId)
         {
             if (latitude.HasValue && longitude.HasValue)
             {
                 var topOrganisations = await _organisationRepository.GetPublicActiveByCordinatesAsync(latitude.Value, longitude.Value, count);
-                return topOrganisations.Select(ToSummaryDTO).ToList();
+                return await ToMarkedSummariesAsync(topOrganisations, requesterId);
             }
             var top = await _organisationRepository.GetTopByPopularityAsync(count);
-            return top.Select(ToSummaryDTO).ToList();
+            return await ToMarkedSummariesAsync(top, requesterId);
         }
 
         public async Task<OrganisationDetailsDTO> GetOrganisationByIdAsync(int organisationId, int requesterId)
@@ -94,10 +106,19 @@ namespace ExcursionSaaS.Application.Services
                 ?? throw new KeyNotFoundException("Organisation not found");
 
             var myRole = GetRoleOf(organisation, requesterId);
-            EnsureCanView(organisation.Visibility, organisation.Status, isOwner: organisation.OwnerId == requesterId, isMember: myRole != null);
+            EnsureCanView(organisation.Visibility, organisation.Status, OrganisationSuspension.IsSuspended(organisation),
+                isOwner: organisation.OwnerId == requesterId, isMember: myRole != null);
 
             var isWaitingForMfa = myRole is { } role && OrganisationRolePolicy.For(role).RequiresMfa && !await HasMfaAsync(requesterId);
-            return ToDetailsDTO(organisation, myRole, isWaitingForMfa);
+            var details = ToDetailsDTO(organisation, myRole, isWaitingForMfa, await _organisationRepository.CountActiveMembersAsync(organisationId));
+            if (organisation.OwnerId == requesterId && await _ownershipRepository.FindPendingOfferAsync(organisationId) is { } offer && offer.ExpiresAt > _time.Now())
+                details.PendingTransfer = new PendingTransferDTO
+                {
+                    OfferId = offer.Id,
+                    CandidateUsername = offer.Candidate.Username,
+                    ExpiresAt = offer.ExpiresAt.AsUtc()
+                };
+            return details;
         }
 
         public async Task<PagedResponseDTO<OrganisationMemberDTO>> GetMembersAsync(int organisationId, int requesterId, int page, int pageSize)
@@ -107,7 +128,7 @@ namespace ExcursionSaaS.Application.Services
 
             var isOwner = access.OwnerId == requesterId;
             var isMember = isOwner || access.HasMembership;
-            EnsureCanView(access.Visibility, access.Status, isOwner, isMember);
+            EnsureCanView(access.Visibility, access.Status, access.IsSuspended, isOwner, isMember);
             // Administrators have no exception: they do not see who belongs to other people's organisations.
             if (!isMember)
                 throw new UnauthorizedAccessException("Only members can see the members of this organisation.");
@@ -117,7 +138,7 @@ namespace ExcursionSaaS.Application.Services
 
             var (items, totalCount) = await _organisationRepository.GetMembersAsync(organisationId, page, pageSize);
             foreach (var member in items)
-                member.JoinedAt = AsUtc(member.JoinedAt);
+                member.JoinedAt = member.JoinedAt.AsUtc();
             await MarkWaitingForMfaAsync(items, requesterId, isOwner);
 
             return new PagedResponseDTO<OrganisationMemberDTO>
@@ -130,10 +151,16 @@ namespace ExcursionSaaS.Application.Services
             };
         }
 
-        public async Task JoinOrganisationAsync(int organisationId, int requesterId)
+        // Locked, so that nobody joins an organisation at the moment when it is suspended, or with an account that is being deleted.
+        public Task JoinOrganisationAsync(int organisationId, int requesterId) => ChangeAsync(organisationId, lockedUserId: requesterId, change: async organisation =>
         {
-            var organisation = await _organisationRepository.GetOrganisationByIdAsync(organisationId)
-                ?? throw new KeyNotFoundException("Organisation not found");
+            await EnsureActiveAccountAsync(requesterId);
+            if (OrganisationSuspension.IsSuspended(organisation))
+            {
+                if (GetRoleOf(organisation, requesterId) == null)
+                    throw new KeyNotFoundException("Organisation not found");
+                throw new InvalidOperationException(OrganisationSuspension.Message);
+            }
 
             if(organisation.Visibility == OrganisationVisibility.Private)   //will need a check for invitation in the future
                 throw new UnauthorizedAccessException("You cannot join a private organisation without an invitation.");
@@ -156,12 +183,21 @@ namespace ExcursionSaaS.Application.Services
                 PaymentStatus = paymentStatus,
                 JoinedAt = DateTime.UtcNow
             });
+        });
 
-            await _organisationRepository.SaveChangesAsync();
+        public async Task LeaveOrganisationAsync(int organisationId, int requesterId)
+        {
+            // The managers are locked too: when a candidate leaves, one of them gets the next offer.
+            var emails = await _ownershipRepository.ExecuteWithLocksAsync(
+                async () => new RowLocks([organisationId], [requesterId, .. await _ownershipRepository.GetManagerIdsAsync([organisationId])]),
+                () => LeaveAsync(organisationId, requesterId));
+            emails.ForEach(_emailQueue.Enqueue);
         }
 
-        public Task LeaveOrganisationAsync(int organisationId, int requesterId) => ChangeAsync(organisationId, organisation =>
+        private async Task<List<QueuedEmail>> LeaveAsync(int organisationId, int requesterId)
         {
+            var organisation = await _organisationRepository.GetOrganisationByIdAsync(organisationId)
+                ?? throw new KeyNotFoundException("Organisation not found");
             var membership = organisation.Members.FirstOrDefault(m => m.MemberId == requesterId);
             if (membership == null)
                 throw new KeyNotFoundException("You are not a member of this organisation.");
@@ -170,10 +206,16 @@ namespace ExcursionSaaS.Application.Services
                 throw new InvalidOperationException("The owner cannot leave the organisation. Consider transferring ownership or deleting the organisation.");
 
             _organisationRepository.RemoveMember(membership);
-            return Task.CompletedTask;
-        });
+            await _organisationRepository.SaveChangesAsync();
 
-        public async Task<PagedResponseDTO<OrganisationSummaryDTO>> GetOrganisationsAsync(OrganisationFilterDTO filter)
+            List<QueuedEmail> emails = [];
+            if (await _ownershipRepository.FindPendingOfferAsync(organisationId) is { } offer && offer.CandidateId == requesterId)
+                await _transferProcess.CloseAndContinueAsync(offer, organisation, OwnershipOfferStatus.Cancelled,
+                    AuditActor.From(offer.Candidate, _currentUserService), emails);
+            return emails;
+        }
+
+        public async Task<PagedResponseDTO<OrganisationSummaryDTO>> GetOrganisationsAsync(OrganisationFilterDTO filter, int requesterId)
         {
             var page = Math.Clamp(filter.Page, 1, PaginationConstants.MaxPage);
             var pageSize = filter.PageSize <= 0 ? 20 : Math.Clamp(filter.PageSize, 1, 100);
@@ -182,7 +224,7 @@ namespace ExcursionSaaS.Application.Services
 
             return new PagedResponseDTO<OrganisationSummaryDTO>
             {
-                Items = result.Items.Select(ToSummaryDTO).ToList(),
+                Items = await ToMarkedSummariesAsync(result.Items, requesterId),
                 TotalCount = result.TotalCount,
                 Page = page,
                 PageSize = pageSize,
@@ -222,24 +264,19 @@ namespace ExcursionSaaS.Application.Services
                 JoinedAt = DateTime.UtcNow
             });
 
-            if (requesterRole == Roles.Admin)
+            // The lock makes simultaneous requests of one account wait, so each count includes the previous insert, and an
+            // account that is being deleted cannot get an organisation that nobody would take over.
+            await _organisationRepository.ExecuteWithUserLockAsync(requesterId, async () =>
             {
+                if (!OrganisationRolePolicy.CanBecomeOwner(await EnsureActiveAccountAsync(requesterId)))
+                    throw new InvalidOperationException("Owners need two-factor authentication. Turn it on, and then create the organisation.");
+                if (requesterRole != Roles.Admin && await _organisationRepository.CountOwnedByUserAsync(requesterId) >= MaxOwnedOrganisations)
+                    throw new InvalidOperationException(
+                        $"You can own up to {MaxOwnedOrganisations} organisations. Delete one or transfer its ownership before creating another.");
+
                 await _organisationRepository.AddAsync(organisation);
                 await _organisationRepository.SaveChangesAsync();
-            }
-            else
-            {
-                // The lock makes simultaneous requests of one account wait, so each count includes the previous insert.
-                await _organisationRepository.ExecuteWithUserLockAsync(requesterId, async () =>
-                {
-                    if (await _organisationRepository.CountOwnedByUserAsync(requesterId) >= MaxOwnedOrganisations)
-                        throw new InvalidOperationException(
-                            $"You can own up to {MaxOwnedOrganisations} organisations. Delete one or transfer its ownership before creating another.");
-
-                    await _organisationRepository.AddAsync(organisation);
-                    await _organisationRepository.SaveChangesAsync();
-                });
-            }
+            });
 
             return await GetOrganisationByIdAsync(organisation.Id, requesterId);
         }
@@ -273,13 +310,16 @@ namespace ExcursionSaaS.Application.Services
             organisation.Longitude = updateDto.Longitude;
         });
 
-        public Task DeleteOrganisationAsync(int id, int requesterId, Roles requesterRole) => ChangeAsync(id, async organisation =>
+        public Task DeleteOrganisationAsync(int id, int requesterId, Roles requesterRole) => ChangeAndSendAsync(id, async (organisation, emails) =>
         {
             await EnsureCanAsync(OrganisationAction.Delete, organisation, requesterId, requesterRole);
+            // The offer is deleted with the organisation. The owner knows, so only the candidate is told.
+            if (await _ownershipRepository.FindPendingOfferAsync(id) is { } offer)
+                emails.Add(OwnershipTransferProcess.BuildCandidateResultEmail(offer.Candidate, organisation, OwnershipOfferStatus.Cancelled));
             _organisationRepository.Remove(organisation);
         });
 
-        public Task RemoveFromOrganisationAsync(int organisationId, int requesterId, Roles requesterRole, int memberToRemoveId) => ChangeAsync(organisationId, async organisation =>
+        public Task RemoveFromOrganisationAsync(int organisationId, int requesterId, Roles requesterRole, int memberToRemoveId) => ChangeAndSendAsync(organisationId, async (organisation, emails) =>
         {
             var rights = await EnsureCanAsync(OrganisationAction.RemoveMembers, organisation, requesterId, requesterRole);
 
@@ -295,28 +335,27 @@ namespace ExcursionSaaS.Application.Services
                 throw new UnauthorizedAccessException($"Your role does not allow removing a member with the role {membership.Role}.");
 
             _organisationRepository.RemoveMember(membership);
+            if (await _ownershipRepository.FindPendingOfferAsync(organisationId) is { } offer && offer.CandidateId == memberToRemoveId)
+                await _transferProcess.CloseAndContinueAsync(offer, organisation, OwnershipOfferStatus.Cancelled, CreateActor(requesterId), emails);
         });
 
-        public Task TransferOwnershipAsync(int organisationId, int requesterId, Roles requesterRole, int newOwnerId) => ChangeAsync(organisationId, async organisation =>
-        {
-            await EnsureCanAsync(OrganisationAction.TransferOwnership, organisation, requesterId, requesterRole);
-
-            if (newOwnerId == organisation.OwnerId)
-                throw new InvalidOperationException("The new owner is already the owner of the organisation.");
-
-            var newOwnerMembership = organisation.Members.FirstOrDefault(m => m.MemberId == newOwnerId);
-            if (newOwnerMembership == null)
-                throw new InvalidOperationException(NotAMemberMessage);
-
-            var previousOwnerMembership = organisation.Members.FirstOrDefault(m => m.MemberId == organisation.OwnerId);
-            if (previousOwnerMembership != null)
+        /// <summary>Only makes an offer. The ownership changes when the member accepts it: see OwnershipOfferService.</summary>
+        public Task OfferOwnershipAsync(int organisationId, int requesterId, Roles requesterRole, int newOwnerId) =>
+            // The new owner is locked too, so the account cannot be deleted at the same moment.
+            ChangeAndSendAsync(organisationId, lockedUserId: newOwnerId, change: async (organisation, emails) =>
             {
-                previousOwnerMembership.Role = OrganisationMemberRole.Participant;
-            }
+                await EnsureCanAsync(OrganisationAction.TransferOwnership, organisation, requesterId, requesterRole);
 
-            organisation.OwnerId = newOwnerId;
-            newOwnerMembership.Role = OrganisationMemberRole.Owner;
-        });
+                if (newOwnerId == organisation.OwnerId)
+                    throw new InvalidOperationException("The new owner is already the owner of the organisation.");
+
+                // A deleted account is hidden, so it gets the same answer as someone who is not a member.
+                if (organisation.Members.All(m => m.MemberId != newOwnerId)
+                    || await _userRepository.FindByIdAsync(newOwnerId) is not { DeactivatedAt: null } newOwner)
+                    throw new InvalidOperationException(NotAMemberMessage);
+                // Whether they have MFA is checked when they accept. The owner does not learn it here.
+                await _transferProcess.OfferTransferAsync(organisation, newOwner, CreateActor(requesterId), emails);
+            });
         #endregion
 
         #region Member Roles
@@ -352,6 +391,8 @@ namespace ExcursionSaaS.Application.Services
 
                 var membership = organisation.Members.FirstOrDefault(m => m.MemberId == memberId)
                     ?? throw new InvalidOperationException(NotAMemberMessage);
+                if (await _userRepository.FindByIdAsync(memberId) is not { DeactivatedAt: null } member)
+                    throw new InvalidOperationException(NotAMemberMessage);
                 // The current role counts too: whoever may not give a role may not take it away either.
                 if (!rights.AssignableRoles.Contains(newRole) || !rights.AssignableRoles.Contains(membership.Role))
                     throw new UnauthorizedAccessException("Your role does not allow this change.");
@@ -359,15 +400,15 @@ namespace ExcursionSaaS.Application.Services
                 if (membership.Role == newRole)
                     return;
 
-                var member = await _userRepository.FindByIdAsync(memberId)
-                    ?? throw new InvalidOperationException(NotAMemberMessage);
                 await _auditLogRepository.AddAsync(CreateRoleAudit(organisation, member, membership.Role, newRole, requesterId));
                 membership.Role = newRole;
 
                 var rules = OrganisationRolePolicy.For(newRole);
+                var isWaitingForMfa = rules.RequiresMfa && member.MfaEnabledAt == null;
+                if (isWaitingForMfa) // The email below already says it, so the first reminder comes one interval later.
+                    await _mfaRepository.MarkRemindedAsync(memberId, _time.Now());
                 email = new QueuedEmail(member.Email, OrganisationRoleChangedEmail.Subject, OrganisationRoleChangedEmail.BuildHtml(
-                    member.Name, organisation.OrganisationName, newRole.ToString(), rules.Description,
-                    isWaitingForMfa: rules.RequiresMfa && member.MfaEnabledAt == null));
+                    member.Name, organisation.OrganisationName, newRole.ToString(), rules.Description, isWaitingForMfa));
             });
 
             // Only after the change is saved.
@@ -377,7 +418,7 @@ namespace ExcursionSaaS.Application.Services
 
         private Task<OrganisationRoleRules> EnsureCanAssignRolesAsync(Organisation organisation, int requesterId, Roles requesterRole)
         {
-            EnsureCanView(organisation.Visibility, organisation.Status,
+            EnsureCanView(organisation.Visibility, organisation.Status, OrganisationSuspension.IsSuspended(organisation),
                 isOwner: organisation.OwnerId == requesterId, isMember: GetRoleOf(organisation, requesterId) != null);
             return EnsureCanAsync(OrganisationAction.AssignRoles, organisation, requesterId, requesterRole);
         }
@@ -435,8 +476,15 @@ namespace ExcursionSaaS.Application.Services
                 await _organisationRepository.SaveChangesAsync();
             });
 
-        /// <summary>The database does not store the kind, and without it browsers would read the value as local time.</summary>
-        private static DateTime AsUtc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
+        /// <summary>The same, and sends the collected emails only after the change is saved.</summary>
+        private async Task ChangeAndSendAsync(int organisationId, Func<Organisation, List<QueuedEmail>, Task> change, int? lockedUserId = null)
+        {
+            List<QueuedEmail> emails = [];
+            await ChangeAsync(organisationId, organisation => change(organisation, emails), lockedUserId);
+            emails.ForEach(_emailQueue.Enqueue);
+        }
+
+        private AuditActor CreateActor(int requesterId) => new(requesterId, _currentUserService.Username ?? string.Empty, _currentUserService.IpAddress);
 
         private static OrganisationMemberRole? GetRoleOf(Organisation organisation, int userId)
         {
@@ -445,10 +493,10 @@ namespace ExcursionSaaS.Application.Services
                 : organisation.Members.FirstOrDefault(m => m.MemberId == userId)?.Role;
         }
 
-        /// <summary>A hidden private organisation gets the same answer as one that does not exist.</summary>
-        private static void EnsureCanView(OrganisationVisibility visibility, OrganisationStatus status, bool isOwner, bool isMember)
+        /// <summary>A hidden private organisation, and a suspended one, gets the same answer as one that does not exist.</summary>
+        private static void EnsureCanView(OrganisationVisibility visibility, OrganisationStatus status, bool isSuspended, bool isOwner, bool isMember)
         {
-            if (visibility != OrganisationVisibility.Public && !isMember)
+            if ((visibility != OrganisationVisibility.Public || isSuspended) && !isMember)
                 throw new KeyNotFoundException("Organisation not found");
             if (status != OrganisationStatus.Active && !isOwner)
                 throw new InvalidOperationException("This organisation is not active.");
@@ -464,9 +512,15 @@ namespace ExcursionSaaS.Application.Services
         {
             var role = GetRoleOf(organisation, requesterId);
             if (role != OrganisationMemberRole.Owner && requesterRole == Roles.Admin)
-                return OrganisationRolePolicy.Administrator.Can(action) ? OrganisationRolePolicy.Administrator : throw NotAllowed();
+            {
+                if (!OrganisationRolePolicy.Administrator.Can(action))
+                    throw NotAllowed();
+                EnsureNotSuspended(organisation);
+                return OrganisationRolePolicy.Administrator;
+            }
             if (role is not { } memberRole || !OrganisationRolePolicy.For(memberRole).Can(action))
                 throw NotAllowed();
+            EnsureNotSuspended(organisation);
 
             var rights = OrganisationRolePolicy.GetEffective(memberRole,
                 hasMfa: OrganisationRolePolicy.For(memberRole).RequiresMfa && await HasMfaAsync(requesterId));
@@ -478,6 +532,19 @@ namespace ExcursionSaaS.Application.Services
 
             static UnauthorizedAccessException NotAllowed() => new("You do not have permission to do this in this organisation.");
         }
+
+        /// <summary>Applies to everyone, also to administrators.</summary>
+        private static void EnsureNotSuspended(Organisation organisation)
+        {
+            if (OrganisationSuspension.IsSuspended(organisation))
+                throw new InvalidOperationException(OrganisationSuspension.Message);
+        }
+
+        /// <summary>The session was valid when the request started, but the account may have been deleted since. Call it while the user is locked.</summary>
+        private async Task<User> EnsureActiveAccountAsync(int userId) =>
+            await _userRepository.FindByIdAsync(userId) is { DeactivatedAt: null } user
+                ? user
+                : throw new UnauthorizedAccessException("This account is no longer active.");
 
         /// <summary>Accepts only the name of a value, never its number.</summary>
         private static T? ParseName<T>(string? text) where T : struct, Enum
@@ -515,6 +582,20 @@ namespace ExcursionSaaS.Application.Services
         #endregion
 
         #region DTO Conversion Methods
+        /// <summary>Marks the organisations where the requester's own role waits for MFA. Visitors have the ID 0 and no roles.</summary>
+        private async Task<List<OrganisationSummaryDTO>> ToMarkedSummariesAsync(List<OrganisationSummaryProjectionDTO> organisations, int requesterId)
+        {
+            var summaries = organisations.Select(ToSummaryDTO).ToList();
+            if (requesterId == 0 || summaries.Count == 0)
+                return summaries;
+
+            var withRole = await _organisationRepository.FindWithRoleAsync(requesterId, OrganisationRolePolicy.RolesRequiringMfa, summaries.Select(s => s.Id).ToList());
+            if (withRole.Count > 0 && !await HasMfaAsync(requesterId))
+                foreach (var summary in summaries.Where(s => withRole.Contains(s.Id)))
+                    summary.IsWaitingForMfa = true;
+            return summaries;
+        }
+
         private static OrganisationSummaryDTO ToSummaryDTO(OrganisationSummaryProjectionDTO organisation)
         {
             return new OrganisationSummaryDTO
@@ -531,31 +612,34 @@ namespace ExcursionSaaS.Application.Services
                 DistanceKm = organisation.DistanceKm
             };
         }
-        private static OrganisationDetailsDTO ToDetailsDTO(Organisation organisation, OrganisationMemberRole? myRole, bool isWaitingForMfa)
+        private static OrganisationDetailsDTO ToDetailsDTO(Organisation organisation, OrganisationMemberRole? myRole, bool isWaitingForMfa, int membersCount)
         {
+            var isSuspended = OrganisationSuspension.IsSuspended(organisation);
             return new OrganisationDetailsDTO
             {
                 Id = organisation.Id,
                 OrganisationName = organisation.OrganisationName,
                 OrganisationLogo = organisation.OrganisationLogo,
                 OrganisationDescription = organisation.OrganisationDescription,
-                OwnerId = organisation.OwnerId,
+                OwnerId = isSuspended ? null : organisation.OwnerId,
                 IsMember = myRole != null,
                 MyRole = myRole?.ToString(),
                 IsWaitingForMfa = isWaitingForMfa,
-                OwnerUsername = organisation.Owner.Username,
+                OwnerUsername = isSuspended ? null : organisation.Owner.Username,
+                IsSuspended = isSuspended,
+                SuspendedUntil = OrganisationSuspension.GetEnd(organisation)?.AsUtc(),
                 Visibility = organisation.Visibility.ToString(),
                 Status = organisation.Status.ToString(),
                 Type = organisation.Type,
                 SubscriptionType = organisation.SubscriptionType.ToString(),
                 MonthlyPrice = organisation.MonthlyPrice,
                 YearlyPrice = organisation.YearlyPrice,
-                MembersCount = organisation.Members.Count,
+                MembersCount = membersCount,
                 AverageRating = organisation.AverageRating,
                 RatingsCount = organisation.RatingsCount,
                 Latitude = organisation.Latitude,
                 Longitude = organisation.Longitude,
-                CreatedAt = AsUtc(organisation.CreatedAt)
+                CreatedAt = organisation.CreatedAt.AsUtc()
             };
         }
         #endregion

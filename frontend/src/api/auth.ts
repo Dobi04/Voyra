@@ -3,9 +3,12 @@ import { apiClient } from './client';
 type MessageResult = { message: string };
 export type SignedInUser = { username: string; role: string };
 
+/** A correct login may still need a second step, or a decision to restore a deleted account. Then nobody is signed in yet. */
+export type LoginResult = SignedInUser & { mfaRequired: boolean; restoreRequired: boolean };
+
 /** The second step of a login. The first one leaves a short-lived cookie that the API reads here. */
-export async function loginWithMfa(code: string): Promise<SignedInUser> {
-  const response = await apiClient.post<SignedInUser>('/api/Auth/login/mfa', { code });
+export async function loginWithMfa(code: string): Promise<LoginResult> {
+  const response = await apiClient.post<LoginResult>('/api/Auth/login/mfa', { code });
   return response.data;
 }
 
@@ -19,8 +22,11 @@ export async function resetPassword(data: { email: string; code: string; newPass
   return response.data.message;
 }
 
+/** With mfaSetupRequired, the API refuses everything except the setup of two-factor authentication. */
+export type CurrentUser = SignedInUser & { mfaSetupRequired: boolean };
+
 /** Null when nobody is signed in. */
-export async function getCurrentUser(): Promise<SignedInUser | null> {
-  const { username, role } = (await apiClient.get<{ username: string | null; role: string | null }>('/api/Auth/me')).data;
-  return username && role ? { username, role } : null;
+export async function getCurrentUser(): Promise<CurrentUser | null> {
+  const { username, role, mfaSetupRequired } = (await apiClient.get<{ username: string | null; role: string | null; mfaSetupRequired: boolean }>('/api/Auth/me')).data;
+  return username && role ? { username, role, mfaSetupRequired } : null;
 }

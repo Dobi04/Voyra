@@ -1,5 +1,7 @@
-﻿using ExcursionSaaS.Application.DTOs.AdminDTOs;
+﻿using ExcursionSaaS.Domain.Enums.AuditLogs;
+using ExcursionSaaS.Application.DTOs.AdminDTOs;
 using ExcursionSaaS.Domain.Entities;
+using ExcursionSaaS.Domain.Enums.Organisations;
 using ExcursionSaaS.Domain.Enums.Users;
 
 namespace ExcursionSaaS.Application.Interfaces.Repositories;
@@ -14,6 +16,9 @@ public enum SaveResult
     Changed
 }
 
+/// <summary>Everything that is checked on each request, read with one query.</summary>
+public sealed record ActiveSession(int Version, Roles Role, bool HasMfa, bool HasBlockingRole);
+
 public interface IUserRepository
 {
     #region Query Methods
@@ -22,6 +27,10 @@ public interface IUserRepository
     Task<User?> FindByIdAsync(int id);
     Task<User?> FindByGoogleSubjectAsync(string subject);
     Task<int?> GetSessionVersionAsync(int id);
+    /// <summary>Null also for a deactivated account.</summary>
+    Task<ActiveSession?> FindActiveSessionAsync(int id, IReadOnlyCollection<OrganisationMemberRole> blockingRoles);
+    /// <summary>How many times the user did this, according to the audit log.</summary>
+    Task<int> CountAuditedAsync(int userId, AuditAction action, DateTime since);
     Task<PendingUserRegistration?> FindPendingByUsernameAsync(string username);
     Task<PendingUserRegistration?> FindPendingByEmailAsync(string email);
     Task<(List<AccountWithoutMfaDTO> Items, int TotalCount)> GetWithoutMfaAsync(IReadOnlyCollection<Roles> exemptRoles, int page, int pageSize);

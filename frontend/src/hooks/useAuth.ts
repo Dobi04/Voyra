@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiClient } from '../api/client';
+import { clearSignedInUser } from '../lib/session';
 
 const accountRoles = ['User', 'Admin'];
 
@@ -40,11 +41,7 @@ export function useAuth() {
     } catch {
     
     }
-    localStorage.removeItem('username');
-    localStorage.removeItem('role');
-    setUsername('');
-    setRole('User');
-    window.dispatchEvent(new Event('auth:changed'));
+    clearSignedInUser(); // The event updates every useAuth, also this one.
   }, []);
 
   return { username, role, isLogedIn, refresh, logout };

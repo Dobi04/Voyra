@@ -48,6 +48,11 @@ describe('AccountPage', () => {
     expect(await screen.findByRole('link', { name: link })).toHaveAttribute('href', '/account/google');
   });
 
+  it('links to deleting the account', async () => {
+    await open();
+    expect(screen.getByRole('link', { name: 'Delete account' })).toHaveAttribute('href', '/account/delete');
+  });
+
   it('hides Google when it is not configured', async () => {
     await open();
     expect(await screen.findByText('Off')).toBeInTheDocument();
@@ -90,14 +95,15 @@ describe('AccountPage', () => {
   });
 });
 
-it.each([true, false])('the user panel links to the account only when signed in (%s)', (isLoggedIn) => {
+it.each([[true, false], [true, true], [false, false]])('the user panel links to the account only when it can be opened (signed in: %s, must set up MFA: %s)', (isLoggedIn, mustSetUpMfa) => {
   const classes = { subtleText: '', userPanel: '', logoutButton: '', secondaryButton: '' };
   render(
     <MemoryRouter>
-      <UserPanel classes={classes} isCollapsed={false} isLoggedIn={isLoggedIn} username="ana" role="User" onNavigate={vi.fn()} onLogout={vi.fn()} onOpenAuth={vi.fn()} />
+      <UserPanel classes={classes} isCollapsed={false} isLoggedIn={isLoggedIn} username="ana" role="User" mustSetUpMfa={mustSetUpMfa} onNavigate={vi.fn()} onLogout={vi.fn()} onOpenAuth={vi.fn()} />
     </MemoryRouter>,
   );
   const link = screen.queryByRole('link', { name: 'My account' });
-  if (isLoggedIn) expect(link).toHaveAttribute('href', '/account');
+  if (isLoggedIn) expect(screen.getByRole('button', { name: 'Log out' })).toBeInTheDocument();
+  if (isLoggedIn && !mustSetUpMfa) expect(link).toHaveAttribute('href', '/account');
   else expect(link).not.toBeInTheDocument();
 });

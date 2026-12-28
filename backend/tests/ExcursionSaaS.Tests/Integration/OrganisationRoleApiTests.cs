@@ -14,32 +14,6 @@ public class OrganisationRoleApiTests(ApiFactory api) : GoogleTestBase(api)
     private const HttpStatusCode Forbidden = HttpStatusCode.Forbidden;
 
     #region Steps
-    private async Task<(User User, Browser Browser)> SignInNew(bool hasMfa = false, Roles role = Roles.User)
-    {
-        var (client, user) = await Api.SignInAsync(role);
-        if (hasMfa) await SetMfa(user, true);
-        var browser = new Browser(Api);
-        browser.Cookies["authToken"] = client.DefaultRequestHeaders.GetValues("Cookie").Single()["authToken=".Length..];
-        return (user, browser);
-    }
-
-    private Task SetMfa(User user, bool isOn) => Api.WithDbAsync(db =>
-        db.Users.Where(u => u.Id == user.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.MfaEnabledAt, isOn ? DateTime.UtcNow : null)));
-
-    private async Task<int> CreateOrganisation(User owner, string visibility = "Public", params (User User, OrganisationMemberRole Role)[] members)
-    {
-        var organisation = new Organisation
-        {
-            OrganisationName = "Tours", OrganisationDescription = "About", OwnerId = owner.Id, Type = "Hiking",
-            Visibility = Enum.Parse<OrganisationVisibility>(visibility), SubscriptionType = OrganisationSubscriptionType.Paid, MonthlyPrice = 10,
-            Members = [new OrganisationMember { MemberId = owner.Id, Role = OrganisationMemberRole.Owner }]
-        };
-        foreach (var (user, role) in members)
-            organisation.Members.Add(new OrganisationMember { MemberId = user.Id, Role = role });
-        await Api.WithDbAsync(async db => { db.Organisations.Add(organisation); await db.SaveChangesAsync(); });
-        return organisation.Id;
-    }
-
     private static object Body(string name = "Renamed", string visibility = "Public", string plan = "Paid", decimal? monthlyPrice = 10) => new
     {
         organisationName = name, organisationDescription = "About", organisationLogo = "", visibility, type = "Hiking", subscriptionType = plan, monthlyPrice
@@ -52,9 +26,6 @@ public class OrganisationRoleApiTests(ApiFactory api) : GoogleTestBase(api)
     private static Task<HttpResponseMessage> GetRoles(Browser browser, int id) => browser.Get($"/api/Organisation/{id}/assignable-roles");
     private static Task<HttpResponseMessage> SetRole(Browser browser, int id, User member, object? role) =>
         browser.Send(HttpMethod.Put, $"/api/Organisation/{id}/members/{member.Id}/role", new { role });
-
-    private Task<OrganisationMemberRole> RoleOf(int id, User user) =>
-        Query(db => db.OrganisationMembers.Where(m => m.OrganisationId == id && m.MemberId == user.Id).Select(m => m.Role).SingleAsync());
 
     private Task<List<AuditLog>> RoleAudit(int id) => Query(db => db.AuditLogs
         .Where(a => a.EntityName == "Organisation" && a.EntityId == id.ToString() && a.Action == AuditAction.OrganisationRoleChanged).ToListAsync());
@@ -73,8 +44,8 @@ public class OrganisationRoleApiTests(ApiFactory api) : GoogleTestBase(api)
     [InlineData("owner of another organisation")]
     public async Task Management_is_refused_and_changes_nothing(string who)
     {
-        var (owner, _) = await SignInNew();
-        var (target, _) = await SignInNew();
+        var (owner, _) = await SignInNew(hasMfa: true);
+        var (target, _) = await SignInNew(hasMfa: true);
         // MFA is on for all of them, so only the role can be the reason, except for the manager.
         var (user, browser) = await SignInNew(hasMfa: who != "Manager");
         var isMember = Enum.TryParse<OrganisationMemberRole>(who, out var role);
@@ -100,10 +71,10 @@ public class OrganisationRoleApiTests(ApiFactory api) : GoogleTestBase(api)
     }
 
     [MySqlFact]
-    public async Task An_admin_who_is_not_the_owner_keeps_the_old_rights_but_assigns_no_roles()
+    public async Task An_admin_who_is_not_the_owner_manages_the_organisation_but_neither_assigns_roles_nor_gives_it_away()
     {
-        var (owner, _) = await SignInNew();
-        var (target, _) = await SignInNew();
+        var (owner, _) = await SignInNew(hasMfa: true);
+        var (target, _) = await SignInNew(hasMfa: true);
         var (manager, _) = await SignInNew(hasMfa: true);
         var (admin, browser) = await SignInNew(role: Roles.Admin);
         var id = await CreateOrganisation(owner, "Public", (target, OrganisationMemberRole.Participant), (manager, OrganisationMemberRole.Manager), (admin, OrganisationMemberRole.Participant));
@@ -112,7 +83,9 @@ public class OrganisationRoleApiTests(ApiFactory api) : GoogleTestBase(api)
         await AssertStatus(Forbidden, SetRole(browser, id, target, "Guide"));
         await AssertStatus(HttpStatusCode.NoContent, Edit(browser, id, Body(visibility: "Private", monthlyPrice: 20)));
         await AssertStatus(HttpStatusCode.OK, Remove(browser, id, manager));
-        await AssertStatus(HttpStatusCode.OK, Transfer(browser, id, target));
+        await AssertStatus(Forbidden, Transfer(browser, id, target));
+        await AssertStatus(Forbidden, Transfer(browser, id, admin));
+        Assert.False(await Query(db => db.OwnershipOffers.AnyAsync(o => o.OrganisationId == id)));
         await AssertStatus(HttpStatusCode.NoContent, Delete(browser, id));
 
         // As an owner, an admin assigns roles like every other owner.
@@ -123,7 +96,7 @@ public class OrganisationRoleApiTests(ApiFactory api) : GoogleTestBase(api)
     [MySqlFact]
     public async Task A_manager_with_mfa_edits_details_and_removes_members_but_nothing_more()
     {
-        var (owner, _) = await SignInNew();
+        var (owner, _) = await SignInNew(hasMfa: true);
         var (member, _) = await SignInNew();
         var (other, _) = await SignInNew(hasMfa: true);
         var (manager, browser) = await SignInNew(hasMfa: true);
@@ -149,7 +122,7 @@ public class OrganisationRoleApiTests(ApiFactory api) : GoogleTestBase(api)
     [MySqlFact]
     public async Task The_current_role_and_mfa_state_decide_not_the_session()
     {
-        var (owner, ownerBrowser) = await SignInNew();
+        var (owner, ownerBrowser) = await SignInNew(hasMfa: true);
         var (manager, browser) = await SignInNew(hasMfa: true);
         var id = await CreateOrganisation(owner, "Public", (manager, OrganisationMemberRole.Manager));
         await AssertStatus(HttpStatusCode.NoContent, Edit(browser, id));
@@ -166,7 +139,7 @@ public class OrganisationRoleApiTests(ApiFactory api) : GoogleTestBase(api)
     [MySqlFact]
     public async Task A_manager_cannot_change_an_inactive_organisation()
     {
-        var (owner, _) = await SignInNew();
+        var (owner, _) = await SignInNew(hasMfa: true);
         var (member, _) = await SignInNew();
         var (manager, browser) = await SignInNew(hasMfa: true);
         var id = await CreateOrganisation(owner, "Public", (manager, OrganisationMemberRole.Manager), (member, OrganisationMemberRole.Participant));
@@ -181,7 +154,7 @@ public class OrganisationRoleApiTests(ApiFactory api) : GoogleTestBase(api)
     [MySqlFact]
     public async Task The_owner_assigns_every_role_and_the_member_is_told_once()
     {
-        var (owner, browser) = await SignInNew();
+        var (owner, browser) = await SignInNew(hasMfa: true);
         var (member, memberBrowser) = await SignInNew();
         var id = await CreateOrganisation(owner, "Private", (member, OrganisationMemberRole.Participant));
 
@@ -216,7 +189,7 @@ public class OrganisationRoleApiTests(ApiFactory api) : GoogleTestBase(api)
     [MySqlFact]
     public async Task Invalid_requests_are_refused()
     {
-        var (owner, browser) = await SignInNew();
+        var (owner, browser) = await SignInNew(hasMfa: true);
         var (member, _) = await SignInNew();
         var (stranger, strangerBrowser) = await SignInNew();
         var (_, adminBrowser) = await SignInNew(role: Roles.Admin);
@@ -241,7 +214,7 @@ public class OrganisationRoleApiTests(ApiFactory api) : GoogleTestBase(api)
     [MySqlFact]
     public async Task Role_changes_are_limited_per_owner()
     {
-        var (owner, browser) = await SignInNew();
+        var (owner, browser) = await SignInNew(hasMfa: true);
         var (member, _) = await SignInNew();
         var id = await CreateOrganisation(owner, "Public", (member, OrganisationMemberRole.Participant));
 
@@ -250,7 +223,7 @@ public class OrganisationRoleApiTests(ApiFactory api) : GoogleTestBase(api)
         Assert.Contains("30 roles per hour", await AssertStatus(HttpStatusCode.TooManyRequests, SetRole(browser, id, member, "Guide")));
         Assert.Equal(OrganisationMemberRole.Participant, await RoleOf(id, member));
 
-        var (other, otherBrowser) = await SignInNew();
+        var (other, otherBrowser) = await SignInNew(hasMfa: true);
         var otherId = await CreateOrganisation(other, "Public", (member, OrganisationMemberRole.Participant));
         await AssertStatus(HttpStatusCode.NoContent, SetRole(otherBrowser, otherId, member, "Guide"));
     }
@@ -258,8 +231,8 @@ public class OrganisationRoleApiTests(ApiFactory api) : GoogleTestBase(api)
     [MySqlFact]
     public async Task A_new_owner_keeps_the_role_when_a_role_change_arrives_during_the_transfer()
     {
-        var (owner, browser) = await SignInNew();
-        var (next, _) = await SignInNew();
+        var (owner, browser) = await SignInNew(hasMfa: true);
+        var (next, _) = await SignInNew(hasMfa: true);
         var id = await CreateOrganisation(owner, "Public", (next, OrganisationMemberRole.Participant));
 
         // The transfer has started and holds the lock, as a request in another process would.
@@ -283,16 +256,20 @@ public class OrganisationRoleApiTests(ApiFactory api) : GoogleTestBase(api)
     }
 
     [MySqlFact]
-    public async Task Simultaneous_transfers_and_role_changes_always_leave_exactly_one_owner()
+    public async Task Simultaneous_transfers_answers_and_role_changes_always_leave_exactly_one_owner()
     {
-        var (owner, browser) = await SignInNew();
+        var (owner, browser) = await SignInNew(hasMfa: true);
         for (var round = 0; round < 8; round++)
         {
-            var (next, _) = await SignInNew();
-            var (other, _) = await SignInNew();
+            var (next, nextBrowser) = await SignInNew(hasMfa: true);
+            var (other, _) = await SignInNew(hasMfa: true);
             var id = await CreateOrganisation(owner, "Public", (next, OrganisationMemberRole.Participant), (other, OrganisationMemberRole.Participant));
 
-            var responses = await Task.WhenAll(SetRole(browser, id, next, "Driver"), Transfer(browser, id, next), Transfer(browser, id, other), Remove(browser, id, next));
+            await AssertStatus(HttpStatusCode.OK, Transfer(browser, id, next));
+            var offer = await Query(db => db.OwnershipOffers.Where(o => o.OrganisationId == id).Select(o => o.Id).SingleAsync());
+
+            var responses = await Task.WhenAll(SetRole(browser, id, next, "Driver"), nextBrowser.Post($"/api/Organisation/offers/{offer}/accept"),
+                browser.Post($"/api/Organisation/offers/{offer}/withdraw"), Transfer(browser, id, other), Remove(browser, id, next));
 
             Assert.All(responses, r => Assert.True((int)r.StatusCode < 500));
             var organisation = await Query(db => db.Organisations.Include(o => o.Members).SingleAsync(o => o.Id == id));
@@ -307,7 +284,7 @@ public class OrganisationRoleApiTests(ApiFactory api) : GoogleTestBase(api)
     [InlineData(false)]
     public async Task A_manager_must_keep_mfa_but_can_replace_the_app(bool hasPassword)
     {
-        var (owner, ownerBrowser) = await SignInNew();
+        var (owner, ownerBrowser) = await SignInNew(hasMfa: true);
         User user; Browser browser; GoogleProfile? profile = null;
         if (hasPassword) { user = await CreateWithPassword(); browser = await SignIn(user); }
         else (user, browser, profile) = await CreatePasswordless();
@@ -355,7 +332,7 @@ public class OrganisationRoleApiTests(ApiFactory api) : GoogleTestBase(api)
     [MySqlFact]
     public async Task Mfa_stays_on_when_the_role_arrives_while_it_is_being_turned_off()
     {
-        var (owner, _) = await SignInNew();
+        var (owner, _) = await SignInNew(hasMfa: true);
         var user = await CreateWithPassword();
         var browser = await SignIn(user);
         var (_, codes) = await TurnMfaOn(user, browser);
@@ -382,7 +359,7 @@ public class OrganisationRoleApiTests(ApiFactory api) : GoogleTestBase(api)
     [MySqlFact]
     public async Task Assigning_a_role_waits_until_mfa_is_turned_off_and_then_says_it_is_needed()
     {
-        var (owner, browser) = await SignInNew();
+        var (owner, browser) = await SignInNew(hasMfa: true);
         var (member, _) = await SignInNew(hasMfa: true);
         var id = await CreateOrganisation(owner, "Public", (member, OrganisationMemberRole.Participant));
 
@@ -405,7 +382,7 @@ public class OrganisationRoleApiTests(ApiFactory api) : GoogleTestBase(api)
     [MySqlFact]
     public async Task Only_the_owner_and_the_manager_learn_that_mfa_is_missing()
     {
-        var (owner, ownerBrowser) = await SignInNew();
+        var (owner, ownerBrowser) = await SignInNew(hasMfa: true);
         var (waiting, waitingBrowser) = await SignInNew();
         var (manager, managerBrowser) = await SignInNew(hasMfa: true);
         var (_, memberBrowser) = await SignInNew();

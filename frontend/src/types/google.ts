@@ -1,8 +1,8 @@
 /** The actions on an account without a password that need a new Google sign-in. The names come from the API. */
-export type GoogleAction = 'MfaSetup' | 'MfaReplaceApp' | 'MfaNewRecoveryCodes' | 'MfaDisable';
+export type GoogleAction = 'MfaSetup' | 'MfaReplaceApp' | 'MfaNewRecoveryCodes' | 'MfaDisable' | 'AccountDelete';
 
 export type GoogleResult = {
-  step: 'Error' | 'SignedIn' | 'MfaRequired' | 'ChooseUsername' | 'EnterPassword' | 'Connect' | 'Confirmed';
+  step: 'Error' | 'SignedIn' | 'MfaRequired' | 'RestoreRequired' | 'ChooseUsername' | 'EnterPassword' | 'Connect' | 'Confirmed';
   message: string | null;
   returnPath: string;
   email: string | null;

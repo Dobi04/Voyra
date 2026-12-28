@@ -14,6 +14,8 @@ type Props = {
   isLoggedIn: boolean;
   username: string;
   role: string;
+  /** Hides the links to pages that the API would refuse. */
+  mustSetUpMfa: boolean;
   onLogout: () => void;
   onOpenAuth: (mode: 'signin' | 'login') => void;
 };
@@ -28,6 +30,7 @@ export default function Sidebar({
   isLoggedIn,
   username,
   role,
+  mustSetUpMfa,
   onLogout,
   onOpenAuth,
 }: Props) {
@@ -80,14 +83,16 @@ export default function Sidebar({
           </button>
         </div>
 
-        <SidebarNav
-          classes={classes}
-          isDark={isDark}
-          isCollapsed={isCollapsed}
-          isLoggedIn={isLoggedIn}
-          role={role}
-          onNavigate={onCloseMobile}
-        />
+        {!mustSetUpMfa && (
+          <SidebarNav
+            classes={classes}
+            isDark={isDark}
+            isCollapsed={isCollapsed}
+            isLoggedIn={isLoggedIn}
+            role={role}
+            onNavigate={onCloseMobile}
+          />
+        )}
 
         <div className={`mt-auto space-y-3 border-t pt-4 ${classes.border}`}>
           <UserPanel
@@ -96,6 +101,7 @@ export default function Sidebar({
             isLoggedIn={isLoggedIn}
             username={username}
             role={role}
+            mustSetUpMfa={mustSetUpMfa}
             onNavigate={onCloseMobile}
             onLogout={onLogout}
             onOpenAuth={onOpenAuth}

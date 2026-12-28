@@ -10,7 +10,7 @@ public sealed record GoogleStart(string Url, string Flow);
 public sealed record GoogleCallback(string? State, string? Code, string? Error);
 
 /// <summary>The cookies to create after the return from Google. Step is always present and says what happens next.</summary>
-public sealed record GoogleReturn(string Step, string? SessionToken = null, string? MfaToken = null, string? Proof = null);
+public sealed record GoogleReturn(string Step, string? SessionToken = null, string? MfaToken = null, string? Proof = null, string? RestoreToken = null);
 
 /// <summary>Signing in and registering with Google, and the return from Google for every purpose.</summary>
 public interface IGoogleSignInService

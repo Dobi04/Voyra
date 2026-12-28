@@ -1,15 +1,17 @@
 import axios from 'axios';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom';
+import { useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { getOrganisationById, joinOrganisation } from '../api/organisations';
 import EditOrganisationModal from '../features/organisations/EditOrganisationModal';
 import OrganisationAbout from '../features/organisations/OrganisationAbout';
 import OrganisationHeader from '../features/organisations/OrganisationHeader';
 import OrganisationMembers from '../features/organisations/OrganisationMembers';
 import OrganisationSettings from '../features/organisations/OrganisationSettings';
+import RoleMfaReminder from '../features/organisations/RoleMfaReminder';
 import { getPermissions } from '../features/organisations/permissions';
 import { getErrorMessage } from '../lib/http';
-import { getFormClasses } from '../lib/themeClasses';
+import { formatDate } from '../lib/format';
+import { getFormClasses, getNoticeClasses } from '../lib/themeClasses';
 import { useAuth } from '../hooks/useAuth';
 import type { LayoutOutletContext } from '../layouts/MainLayout';
 import type { OrganisationDetails } from '../types/organisation';
@@ -81,7 +83,7 @@ export default function OrganisationDetailsPage() {
   if (error) return <p role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-700">{error}</p>;
   if (!organisation) return <p className={`${classes.card} text-sm ${classes.text}`}>Loading organisation...</p>;
 
-  const permissions = getPermissions(organisation.myRole, organisation.isWaitingForMfa);
+  const permissions = getPermissions(organisation.myRole, organisation.isWaitingForMfa, organisation.isSuspended);
 
   let action;
   if (!isLogedIn) action = <button type="button" onClick={() => openAuth('login')} className={classes.primaryButton}>Log in to join organisation</button>;
@@ -92,12 +94,13 @@ export default function OrganisationDetailsPage() {
     <div className="space-y-4">
       <OrganisationHeader isDark={isDark} organisation={organisation} action={action}>
         {message && <p role="status" className={`mt-3 ${classes.success}`}>{message}</p>}
-        {organisation.isWaitingForMfa && (
-          <p className={`mt-4 rounded-xl border p-4 text-sm leading-6 ${isDark ? 'border-brand-500/30 bg-brand-500/10 text-slate-200' : 'border-brand-200 bg-brand-50 text-slate-700'}`}>
-            The role {organisation.myRole} works only with two-factor authentication. Until you turn it on, you can do the same as a participant.{' '}
-            <Link to="/account/mfa" className={classes.link}>Set up two-factor authentication</Link>
+        {organisation.isSuspended && (
+          <p role="status" className={`mt-4 ${getNoticeClasses(isDark)}`}>
+            <strong>This organisation is suspended until it gets a new owner.</strong> Until then it can only be read, and only by its members.
+            If nobody takes over by {formatDate(organisation.suspendedUntil)}, it will be deleted.
           </p>
         )}
+        {organisation.isWaitingForMfa && <RoleMfaReminder isDark={isDark} className="mt-4" />}
         {actionError && <p role="alert" className={`mt-3 ${classes.error}`}>{actionError}</p>}
       </OrganisationHeader>
       <OrganisationAbout isDark={isDark} organisation={organisation} />
@@ -110,7 +113,8 @@ export default function OrganisationDetailsPage() {
           isDark={isDark}
           organisation={organisation}
           permissions={permissions}
-          onTransferred={(newOwner) => refresh(`${newOwner} is now the owner. You are a participant.`)}
+          onOfferChanged={refresh}
+          onOfferClosed={(text) => { setMessage(null); setActionError(text); void load(true); }}
           onLeft={() => navigate('/joined-organisations')}
           onDeleted={() => navigate('/my-organisations')}
         />

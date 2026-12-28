@@ -2,6 +2,7 @@ using ExcursionSaaS.Application.DTOs.AuthDTOs;
 using ExcursionSaaS.Application.DTOs.EmailVerificationDTOs;
 using ExcursionSaaS.Application.Emails;
 using ExcursionSaaS.Application.Interfaces;
+using ExcursionSaaS.Application.Interfaces.Accounts;
 using ExcursionSaaS.Application.Interfaces.Authentication;
 using ExcursionSaaS.Application.Interfaces.Communication;
 using ExcursionSaaS.Application.Interfaces.Repositories;
@@ -38,6 +39,8 @@ public class AuthService : IAuthServices
     private readonly IMfaTokenService _mfaTokenService;
     private readonly ISecondFactorVerifier _secondFactorVerifier;
     private readonly IGoogleLinker _googleLinker;
+    private readonly IAccountRestoreService _restoreService;
+    private readonly TimeProvider _time;
 
     public AuthService(
         IUserRepository userRepository,
@@ -48,7 +51,9 @@ public class AuthService : IAuthServices
         ICurrentUserService currentUserService,
         IMfaTokenService mfaTokenService,
         ISecondFactorVerifier secondFactorVerifier,
-        IGoogleLinker googleLinker)
+        IGoogleLinker googleLinker,
+        IAccountRestoreService restoreService,
+        TimeProvider time)
     {
         _userRepository = userRepository;
         _jwtTokenGenerator = jwtTokenGenerator;
@@ -59,6 +64,8 @@ public class AuthService : IAuthServices
         _mfaTokenService = mfaTokenService;
         _secondFactorVerifier = secondFactorVerifier;
         _googleLinker = googleLinker;
+        _restoreService = restoreService;
+        _time = time;
     }
     #endregion
 
@@ -66,6 +73,8 @@ public class AuthService : IAuthServices
     public async Task<AuthResponseDTO> LoginAsync(LogInDTO dto)
     {
         var user = await _userRepository.FindByUsernameAsync(dto.Username);
+        if (user != null && AccountDeletionPolicy.IsPastDue(user, _time.Now()))
+            user = null;
 
         _dummyPasswordHash ??= _passwordHasher.Hash("dummy-password-for-timing");
         var passwordOk = _passwordHasher.Verify(dto.Password, user?.PasswordHash ?? _dummyPasswordHash);
@@ -84,6 +93,10 @@ public class AuthService : IAuthServices
         if (user.MfaEnabledAt != null)
             return new AuthResponseDTO { MfaRequired = true, MfaToken = _mfaTokenService.Generate(user) };
 
+        // Only now, so a wrong password or code never shows that the account is deleted.
+        if (user.DeactivatedAt != null)
+            return CreateRestoreAnswer(user);
+
         await WriteLoginAuditAsync(user, dto.Username, AuditAction.Login);
 
         return new AuthResponseDTO
@@ -100,11 +113,15 @@ public class AuthService : IAuthServices
         var user = claims == null ? null : await _userRepository.FindByIdAsync(claims.UserId);
 
         // A password reset or a changed MFA setup increases the version, so an older password check is not enough.
-        if (user?.MfaEnabledAt == null || user.SessionVersion != claims!.SessionVersion)
+        if (user?.MfaEnabledAt == null || user.SessionVersion != claims!.SessionVersion || AccountDeletionPolicy.IsPastDue(user, _time.Now()))
             throw new UnauthorizedAccessException("This login has expired. Please start again.");
 
         var factor = await _secondFactorVerifier.VerifyAsync(user, code, "Login", new FirstFactor.CheckedByLogin())
             ?? throw new InvalidOperationException(SecondFactorVerifier.WrongCodeMessage);
+
+        // A deleted account can only be restored, so nothing else about it changes here.
+        if (user.DeactivatedAt != null)
+            return CreateRestoreAnswer(user);
 
         if (claims.GoogleSubjectToConnect != null)
             await _googleLinker.ConnectAsync(user, claims.GoogleSubjectToConnect);
@@ -120,6 +137,9 @@ public class AuthService : IAuthServices
             Role = user.Role.ToString()
         };
     }
+
+    private AuthResponseDTO CreateRestoreAnswer(User user) =>
+        new() { RestoreRequired = true, RestoreToken = _restoreService.CreateToken(user) };
 
     private async Task WriteLoginAuditAsync(User? user, string username, AuditAction action, string? details = null)
     {

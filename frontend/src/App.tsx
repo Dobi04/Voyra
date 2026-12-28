@@ -11,44 +11,23 @@ import PaymentsPage from './pages/PaymentsPage';
 import AdminPage from './pages/AdminPage';
 import AccountPage from './pages/AccountPage';
 import MfaPage from './pages/MfaPage';
+import DeleteAccountPage from './pages/DeleteAccountPage';
+import AccountDeletedPage from './pages/AccountDeletedPage';
 import GooglePage from './pages/GooglePage';
 import GoogleReturnPage from './pages/GoogleReturnPage';
 import AccountsWithoutMfaPage from './pages/AccountsWithoutMfaPage';
-import { apiClient } from './api/client';
-import axios from 'axios';
+import { refreshSession } from './lib/session';
 
 function App() {
-  useEffect(() => {
-    const clear = () => {
-      localStorage.removeItem('username');
-      localStorage.removeItem('role');
-    };
-    apiClient
-      .get('/api/Auth/me')
-      .then((response) => {
-        const { username, role } = response.data;
-        if (username && role) {
-          localStorage.setItem('username', username);
-          localStorage.setItem('role', role);
-        } else {
-          clear();
-        }
-        window.dispatchEvent(new Event('auth:changed'));
-      })
-      .catch((error) =>{
-        if (axios.isAxiosError(error) && error.response?.status === 401) {
-        clear();
-        window.dispatchEvent(new Event('auth:changed'));
-        }
-      })
-  }, []);
-  
+  useEffect(() => { void refreshSession(); }, []);
+
   return (
     <BrowserRouter>
       <Routes>
         <Route element={<MainLayout />}>
           <Route path="/" element={<HomePage />} />
           <Route path="/auth/google" element={<GoogleReturnPage />} />
+          <Route path="/account/deleted" element={<AccountDeletedPage />} />
           <Route path="/organisations" element={<OrganisationsPage />} />
           <Route path="/organisations/:id" element={<OrganisationDetailsPage />} />
           {/* The old address, kept for saved links. */}
@@ -61,6 +40,7 @@ function App() {
             <Route path="/account" element={<AccountPage />} />
             <Route path="/account/mfa" element={<MfaPage />} />
             <Route path="/account/google" element={<GooglePage />} />
+            <Route path="/account/delete" element={<DeleteAccountPage />} />
           </Route>
 
           <Route element={<RequireAdmin />}>

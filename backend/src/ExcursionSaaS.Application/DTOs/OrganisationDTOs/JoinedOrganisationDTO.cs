@@ -11,7 +11,10 @@
         public string SubscriptionType { get; set; } = string.Empty;
         public string PaymentStatus { get; set; } = string.Empty;
         public string MyRole { get; set; } = string.Empty;
+        /// <summary>The requester's own role has no additional rights until they turn MFA on. Says nothing about other people.</summary>
+        public bool IsWaitingForMfa { get; set; }
         public DateTime JoinedAt { get; set; }
+        public DateTime? SuspendedUntil { get; set; }
         public int MemberCount { get; set; }
         public int UnreadNotificationsCount { get; set; }
     }

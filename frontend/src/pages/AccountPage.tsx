@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useOutletContext } from 'react-router-dom';
+import { Link, useOutletContext } from 'react-router-dom';
 import { getAccount } from '../api/account';
 import GoogleCard from '../features/account/google/GoogleCard';
 import MfaCard from '../features/account/mfa/MfaCard';
@@ -7,11 +7,11 @@ import ProfileForm from '../features/account/ProfileForm';
 import { formatDate } from '../lib/format';
 import { getErrorMessage } from '../lib/http';
 import type { LayoutOutletContext } from '../layouts/MainLayout';
+import { getFormClasses } from '../lib/themeClasses';
 import type { Account } from '../types/account';
 
 const plannedSettings = [
   { title: 'Password', description: 'Change your password after confirming your identity.' },
-  { title: 'Delete account', description: 'Remove your account and personal data.' },
 ];
 
 export default function AccountPage() {
@@ -85,6 +85,11 @@ export default function AccountPage() {
               <p className={`mt-2 text-sm leading-6 ${textClasses}`}>{setting.description}</p>
             </li>
           ))}
+          <li className={`rounded-2xl border p-4 ${isDark ? 'border-slate-700' : 'border-slate-200'}`}>
+            <h3 className={`text-sm font-bold ${titleClasses}`}>Delete account</h3>
+            <p className={`mt-2 text-sm leading-6 ${textClasses}`}>Remove your account and personal data. You can change your mind for 30 days.</p>
+            <Link to="/account/delete" className={`mt-3 inline-block ${getFormClasses(isDark).dangerButton}`}>Delete account</Link>
+          </li>
         </ul>
       </div>
     </section>

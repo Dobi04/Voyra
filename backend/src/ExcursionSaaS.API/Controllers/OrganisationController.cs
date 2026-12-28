@@ -29,7 +29,7 @@ namespace ExcursionSaaS.API.Controllers
         [HttpGet]
         public async Task<IActionResult> GetOrganisatnions([FromQuery] OrganisationFilterDTO filter)
         {
-            var organisations = await _organisationService.GetOrganisationsAsync(filter);
+            var organisations = await _organisationService.GetOrganisationsAsync(filter, GetOptionalUserId());
             return Ok(organisations);
         }
 
@@ -41,7 +41,7 @@ namespace ExcursionSaaS.API.Controllers
                 count = 10; // Default to 10 if the count is invalid
             }
 
-            var organisations = await _organisationService.GetTopOrganisationsAsync(latitude, longitude, count);
+            var organisations = await _organisationService.GetTopOrganisationsAsync(latitude, longitude, count, GetOptionalUserId());
             return Ok(organisations);
         }
 
@@ -173,6 +173,10 @@ namespace ExcursionSaaS.API.Controllers
             {
                 return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
             }
+            catch (InvalidOperationException ex)
+            {
+                return Conflict(new { message = ex.Message });
+            }
         }
 
         [HttpPost("{id:int}/join")]
@@ -298,13 +302,14 @@ namespace ExcursionSaaS.API.Controllers
             }
         }
 
+        /// <summary>Offers the ownership to a member. Nothing changes until they accept it.</summary>
         [HttpPost("{id:int}/promote/{memberId:int}")]
         [Authorize]
         public async Task<IActionResult> TransferOwnership(int id, int memberId)
         {
             try
             {
-                await _organisationService.TransferOwnershipAsync(id, GetUserId(), GetUserRole(), memberId);
+                await _organisationService.OfferOwnershipAsync(id, GetUserId(), GetUserRole(), memberId);
                 return Ok();
             }
             catch (KeyNotFoundException ex)

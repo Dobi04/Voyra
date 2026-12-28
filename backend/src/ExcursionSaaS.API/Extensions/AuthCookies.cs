@@ -8,6 +8,8 @@ public static class AuthCookies
 {
     public const string Session = "authToken";
     public const string Mfa = "mfaToken";
+    /// <summary>A correct login to a deleted account. It only allows restoring the account.</summary>
+    public const string Restore = "restoreToken";
     private const string MfaPath = "/api/Auth";
 
     /// <summary>A started Google sign-in. The only cookie that is not Strict, because it must return from Google.</summary>
@@ -34,10 +36,21 @@ public static class AuthCookies
         response.Cookies.Append(Mfa, token, options);
     }
 
+    public static void SetRestore(HttpResponse response, string token)
+    {
+        var options = CreateOptions(AccountRestoreTicket.ValidityMinutes);
+        options.Path = MfaPath;
+        response.Cookies.Append(Restore, token, options);
+    }
+
+    public static void ClearRestore(HttpResponse response) =>
+        response.Cookies.Delete(Restore, new CookieOptions { Path = MfaPath });
+
     public static void Clear(HttpResponse response)
     {
         response.Cookies.Delete(Session);
         ClearMfa(response);
+        ClearRestore(response);
         ClearGoogleStep(response);
         ClearGoogleProof(response);
     }

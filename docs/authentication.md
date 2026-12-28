@@ -50,11 +50,12 @@ The API puts a JWT in the `authToken` cookie, which is `HttpOnly`, `Secure` and
   keep `Jwt:ExpirationMinutes` short.
 - Every token contains the user's `SessionVersion`. The API compares it with the database on each request with
   a token, so increasing the number signs the user out everywhere. This costs one short query per request.
-  Tokens issued before this check existed are refused.
+  Tokens issued before this check existed are refused. The same query refuses a [deleted account](account-deletion.md).
   It is a concurrency token: if a password reset and another change overlap, the reset still ends every session.
-- The role is stored in the token. A role changed directly in the database applies only after
-  the user signs in again.
-- `GET /api/Auth/me` returns the current username and role. The frontend calls it at startup.
+- The token also contains the account role, but the API replaces it with the one from the same query. A role changed in
+  the database therefore applies to the next request, also in open sessions.
+- `GET /api/Auth/me` returns the current username and role, and `mfaSetupRequired`. The frontend calls it at startup and
+  after signing in: see [Required two-factor authentication](#required-two-factor-authentication).
 
 ## Resetting a password
 
@@ -113,6 +114,7 @@ An account is found by `sub`, the permanent Google ID, which is unique in the da
 | Google account | Result |
 | --- | --- |
 | Connected to an account | Signed in, or asked for the second step when MFA is on |
+| Connected to a deleted account | Asked whether to [restore it](account-deletion.md#restoring), after the second step when MFA is on |
 | Unknown, and its email is not in use | Chooses a username, then gets a `User` account with a verified email |
 | Unknown, and its email belongs to an account with a password | Enters that password once, and the second step when MFA is on. Then Google is connected |
 | Unknown, and its email belongs to an account with another Google account | Refused |
@@ -193,6 +195,9 @@ Between the steps, the `mfaToken` cookie proves that the password or the Google 
 only to `/api/Auth`. It has its own signing key and audience, so no endpoint accepts it as a session, and a session is
 not accepted in its place. It contains `SessionVersion`, so a password reset cancels it.
 
+If the account is deleted, the login ends with a question instead of a session: see
+[Restoring](account-deletion.md#restoring).
+
 The audit log records `Login` only after the second step, and `MfaFailed` for each refused one.
 
 ### Limits
@@ -218,13 +223,80 @@ password. Every change sends an email and is recorded in the audit log.
 - The old app works until the new one is confirmed. The recovery codes stay the same, and the other sessions are signed out.
 - New recovery codes replace all the old ones.
 - `MfaPolicy` is the only place that says which account roles must use MFA. A role that is not listed there as exempt requires
-  it. Those users cannot turn MFA off, but can replace the app. Nobody is forced to turn it on yet: see issue 30.
-- A role in an organisation can require MFA too: see [Managers and MFA](organisations.md#managers-and-mfa).
-- `GET /api/Admin/accounts-without-mfa` lists the accounts that should have MFA by the same rule. Only administrators
-  can open it.
+  it. Those users cannot turn MFA off, but can replace the app and the recovery codes.
+- A role in an organisation can require MFA too: see [Roles and MFA](organisations.md#roles-and-mfa).
+- `GET /api/Admin/accounts-without-mfa` lists the accounts that should have MFA by the same rule. It covers account roles only,
+  not owners and Managers. Only administrators can open it.
 
 Wrong codes and passwords return 400 here, not 401, because the frontend signs the user out after a 401. A reached
 limit returns 429.
+
+### Required two-factor authentication
+
+| Who | Without MFA |
+| --- | --- |
+| An account with the role `Admin`, and the owner of at least one organisation | Can only set it up, sign out and delete the account |
+| A Manager | Uses the application, but has the rights of a participant and gets reminders: see [Roles and MFA](organisations.md#roles-and-mfa) |
+| Everybody else | Optional |
+
+There is no grace period and no setting that turns the rule off.
+
+`SessionValidator` reads the role, the owned organisations and `MfaEnabledAt` from the database in one query for each
+request with a token. The token is never asked. An open session is therefore blocked as soon as its user becomes an
+administrator or owner, and free again right after turning MFA on or losing the role, without a new sign-in. It does not
+matter whether the user signed in with a password or with Google.
+
+`MfaSetupGate` refuses every endpoint to a blocked account with 403 and `code: "MfaSetupRequired"`, also the public ones.
+A new endpoint is refused too, unless it has `[AllowWithoutRequiredMfa]`. Only these have it:
+
+| Endpoints | Why |
+| --- | --- |
+| `me`, sign-in, sign-out, registration, email codes and password reset in `/api/Auth` | Session and sign-in, also with another account |
+| `/api/Auth/google/*`, and `POST /api/Account/google/confirm` | Google sign-in, and the confirmation of accounts without a password |
+| `GET /api/Account/mfa`, `setup/email-code`, `setup` and `confirm` | The setup itself |
+| `/api/Account/deletion/*` and `/api/Auth/restore` | Nobody must turn MFA on to [delete their account](account-deletion.md) |
+
+`MfaSetupGateTests` calls every endpoint that the application has, and compares the allowed ones with its own list. It
+fails when a new endpoint appears that the list does not agree with.
+
+The frontend only follows this. It opens `/account/mfa` instead of every other page, and returns to the requested address
+after the recovery codes are saved. The state is kept in memory, never in `localStorage`.
+
+#### Before the first release with this rule
+
+Every administrator and owner without MFA is blocked at the first request after the release.
+
+1. Check that emails arrive, because the setup needs an emailed code.
+2. Let at least one administrator turn MFA on before the release. `GET /api/Admin/accounts-without-mfa` lists the others.
+3. Existing Managers without MFA get their first reminder right after the release, at most 200 every 5 minutes.
+
+#### When the email does not arrive
+
+Fix the email settings first. If somebody cannot wait, a person with access to the database can give them one setup code.
+It replaces only the email: the password or Google, and the authenticator app, are still needed.
+
+1. Confirm the person's identity outside the application, for example in a video call. An email is not enough.
+2. Ask them to open the setup page and click "Send code" first. A later click would replace the code from step 4.
+3. Create a code and its hash. The hash is the part after the colon:
+
+   ```sh
+   CODE=$(LC_ALL=C tr -dc '23456789ABCDEFGHJKLMNPQRSTUVWXYZ' < /dev/urandom | head -c 8); echo "$CODE"
+   printf '%s' "$CODE" | docker run --rm -i httpd:2.4-alpine htpasswd -niBC 11 ""
+   ```
+
+4. Run this in the database, with the right username and hash. It must change at least one row. It changes none for a deleted
+   account, or when MFA is already on:
+
+   <!-- MfaSetupGateTests runs exactly this statement. -->
+   ```sql
+   INSERT INTO `UserCode` (`UserId`, `Purpose`, `CodeHash`, `ExpiresAt`, `Attempts`, `LastSentAt`, `SentCount`, `PeriodStartedAt`)
+   SELECT `Id`, 'MfaSetup', 'the-hash', UTC_TIMESTAMP() + INTERVAL 15 MINUTE, 0, UTC_TIMESTAMP(), 1, UTC_TIMESTAMP()
+   FROM `User` WHERE `Username` = 'their-username' AND `MfaEnabledAt` IS NULL AND `DeactivatedAt` IS NULL
+   ON DUPLICATE KEY UPDATE `CodeHash` = VALUES(`CodeHash`), `ExpiresAt` = VALUES(`ExpiresAt`), `Attempts` = 0;
+   ```
+
+5. Tell them the code during the call. It is valid for 15 minutes and works once.
+6. Write down who did this, when and why. Manual SQL is not recorded in the audit log.
 
 ### Stored data
 
@@ -264,7 +336,7 @@ A password reset does not help, on purpose. For an administrator, someone with a
    ```
 
 3. Ask the person to reset the password, log in and turn MFA on again immediately. Until then, the account is
-   protected by the password only and appears in the list of administrators without MFA.
+   protected by the password only. An administrator or owner can do nothing else before that.
 4. Write down who did this, when and why. Manual SQL is not recorded in the audit log and sends no email.
 
 The same steps work for other users.
@@ -289,7 +361,8 @@ register normally, then set the role directly in the database:
 UPDATE `User` SET `Role` = 'Admin' WHERE `Username` = 'your-username';
 ```
 
-Sign in again afterwards. Manual SQL is not recorded in the audit log.
+It applies at once, and the account must then [turn MFA on](#required-two-factor-authentication). Manual SQL is not recorded
+in the audit log.
 
 ## Not revealing accounts
 
@@ -301,6 +374,7 @@ Sign in again afterwards. Manual SQL is not recorded in the audit log.
 - Login verifies a dummy BCrypt hash for unknown users, so response times are similar.
 - Login returns the same message for an unknown user, for a wrong password and for an account without a password.
 - After the return from Google, the message can show that an account exists. Only the owner of that email sees it.
+- A [deleted account](account-deletion.md#restoring) shows that it waits for deletion only after a correct login.
 
 Keep these properties when changing messages or the order of checks.
 

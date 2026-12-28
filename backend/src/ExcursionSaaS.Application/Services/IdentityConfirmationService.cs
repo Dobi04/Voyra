@@ -21,7 +21,8 @@ public class IdentityConfirmationService : IIdentityConfirmationService
         [IdentityAction.MfaNewRecoveryCodes] = new("NewRecoveryCodes", null),
         [IdentityAction.MfaDisable] = new("Disable", null),
         [IdentityAction.GoogleConnect] = new("ConnectGoogle", UserCodePurpose.GoogleConnect),
-        [IdentityAction.GoogleDisconnect] = new("DisconnectGoogle", UserCodePurpose.GoogleDisconnect)
+        [IdentityAction.GoogleDisconnect] = new("DisconnectGoogle", UserCodePurpose.GoogleDisconnect),
+        [IdentityAction.AccountDelete] = new("DeleteAccount", UserCodePurpose.AccountDelete)
     };
 
     private readonly IFirstFactorVerifier _firstFactorVerifier;

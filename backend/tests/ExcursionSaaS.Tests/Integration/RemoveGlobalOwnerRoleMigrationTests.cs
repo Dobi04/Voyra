@@ -30,8 +30,7 @@ public class RemoveGlobalOwnerRoleMigrationTests
             await Migrate(api, Previous);
             await AddExistingData(api);
             var oldSession = api.CreateApiClient();
-            oldSession.DefaultRequestHeaders.Add("Cookie", $"authToken={OldOwnerToken(api)}");
-            Assert.Equal("Owner", await CurrentRole(oldSession));
+            oldSession.DefaultRequestHeaders.Add("Cookie", $"authToken={OldOwnerToken(api, sessionVersion: 0)}");
 
             await Migrate(api, Current);
 
@@ -45,6 +44,11 @@ public class RemoveGlobalOwnerRoleMigrationTests
             // The API needs the newest schema.
             await Migrate(api, null);
 
+            // Only the session version refuses the old token: the same one with the current version works.
+            var currentVersion = api.CreateApiClient();
+            currentVersion.DefaultRequestHeaders.Add("Cookie", $"authToken={OldOwnerToken(api, sessionVersion: 1)}");
+            Assert.Equal("User", await CurrentRole(currentVersion)); // From the database, not from the token.
+
             // The old token is refused as signed out. It must not fail with 500 on the unknown role.
             Assert.Null(await CurrentRole(oldSession));
             Assert.Equal(HttpStatusCode.Unauthorized, (await oldSession.GetAsync("/api/Organisation/owned")).StatusCode);
@@ -53,6 +57,7 @@ public class RemoveGlobalOwnerRoleMigrationTests
             var client = api.CreateApiClient();
             (await client.PostAsJsonAsync("/api/Auth/login", new { username = "old-owner", password = "password1" })).EnsureSuccessStatusCode();
             Assert.Equal("User", await CurrentRole(client));
+            await api.WithDbAsync(db => db.Users.Where(u => u.Id == OwnerId).ExecuteUpdateAsync(s => s.SetProperty(u => u.MfaEnabledAt, DateTime.UtcNow)));
             Assert.Equal(1, (await client.GetFromJsonAsync<JsonElement>("/api/Organisation/owned")).GetArrayLength());
 
             await Migrate(api, Previous);
@@ -108,7 +113,7 @@ public class RemoveGlobalOwnerRoleMigrationTests
     private sealed record Account(int Id, string Role, int SessionVersion);
 
     // What the previous version put in the cookie of an Owner account.
-    private static string OldOwnerToken(ApiFactory api)
+    private static string OldOwnerToken(ApiFactory api, int sessionVersion)
     {
         var configuration = api.Services.GetRequiredService<IConfiguration>();
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(configuration["Jwt:Key"]!));
@@ -117,7 +122,7 @@ public class RemoveGlobalOwnerRoleMigrationTests
             new Claim(ClaimTypes.NameIdentifier, OwnerId.ToString()),
             new Claim(ClaimTypes.Name, "old-owner"),
             new Claim(ClaimTypes.Role, "Owner"),
-            new Claim(ISessionValidator.VersionClaim, "0")
+            new Claim(ISessionValidator.VersionClaim, sessionVersion.ToString())
         ], expires: DateTime.UtcNow.AddMinutes(10), signingCredentials: new SigningCredentials(key, SecurityAlgorithms.HmacSha256)));
     }
 }

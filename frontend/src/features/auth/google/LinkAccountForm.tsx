@@ -9,10 +9,11 @@ type Props = {
   email: string;
   onSignedIn: (user: SignedInUser) => void;
   onMfaRequired: () => void;
+  onRestoreRequired: () => void;
 };
 
 /** Asks once for the password of the existing account with the same email. */
-export default function LinkAccountForm({ isDark, email, onSignedIn, onMfaRequired }: Props) {
+export default function LinkAccountForm({ isDark, email, onSignedIn, onMfaRequired, onRestoreRequired }: Props) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [isBusy, setIsBusy] = useState(false);
@@ -25,6 +26,7 @@ export default function LinkAccountForm({ isDark, email, onSignedIn, onMfaRequir
     try {
       const result = await linkGoogle(password);
       if (result.mfaRequired) onMfaRequired();
+      else if (result.restoreRequired) onRestoreRequired();
       else onSignedIn(result);
     } catch (requestError: unknown) {
       setPassword('');

@@ -15,12 +15,13 @@ public class OrganisationRolePolicyTests
         }
 
         // Written out, so a new role needs a conscious decision about MFA here too.
-        var decisions = new Dictionary<OrganisationMemberRole, bool>
+        var decisions = new Dictionary<OrganisationMemberRole, MfaRequirement>
         {
-            [OrganisationMemberRole.Owner] = false, [OrganisationMemberRole.Participant] = false, [OrganisationMemberRole.Driver] = false,
-            [OrganisationMemberRole.Manager] = true, [OrganisationMemberRole.Organiser] = false, [OrganisationMemberRole.Guide] = false
+            [OrganisationMemberRole.Owner] = MfaRequirement.ForApplication, [OrganisationMemberRole.Participant] = MfaRequirement.None,
+            [OrganisationMemberRole.Driver] = MfaRequirement.None, [OrganisationMemberRole.Manager] = MfaRequirement.ForRights,
+            [OrganisationMemberRole.Organiser] = MfaRequirement.None, [OrganisationMemberRole.Guide] = MfaRequirement.None
         };
-        Assert.Equal(decisions.OrderBy(d => d.Key), OrganisationRolePolicy.Rules.Select(r => KeyValuePair.Create(r.Key, r.Value.RequiresMfa)).OrderBy(d => d.Key));
+        Assert.Equal(decisions.OrderBy(d => d.Key), OrganisationRolePolicy.Rules.Select(r => KeyValuePair.Create(r.Key, r.Value.Mfa)).OrderBy(d => d.Key));
     }
 
     [Fact]

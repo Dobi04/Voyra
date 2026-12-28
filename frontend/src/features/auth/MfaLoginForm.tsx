@@ -8,11 +8,13 @@ type Props = {
   /** Returns to the first step, with the reason or an empty text. */
   onBack: (message: string) => void;
   onSignedIn: (user: SignedInUser) => void;
+  /** The code was correct, but the account is deleted. */
+  onRestoreRequired: () => void;
   backLabel?: string;
 };
 
 /** The second step of a login: a code from the authenticator app, or a recovery code. */
-export default function MfaLoginForm({ isDark, onBack, onSignedIn, backLabel = 'Back to login' }: Props) {
+export default function MfaLoginForm({ isDark, onBack, onSignedIn, onRestoreRequired, backLabel = 'Back to login' }: Props) {
   const [useRecoveryCode, setUseRecoveryCode] = useState(false);
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
@@ -29,7 +31,9 @@ export default function MfaLoginForm({ isDark, onBack, onSignedIn, backLabel = '
     setError('');
     setIsSubmitting(true);
     try {
-      onSignedIn(await loginWithMfa(code.trim()));
+      const result = await loginWithMfa(code.trim());
+      if (result.restoreRequired) onRestoreRequired();
+      else onSignedIn(result);
     } catch (requestError: unknown) {
       const message = getErrorMessage(requestError, 'Something went wrong.');
       // The password check is valid for a few minutes only.

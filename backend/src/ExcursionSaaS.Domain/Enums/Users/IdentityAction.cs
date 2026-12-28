@@ -11,6 +11,7 @@ namespace ExcursionSaaS.Domain.Enums.Users
         MfaNewRecoveryCodes,
         MfaDisable,
         GoogleConnect,
-        GoogleDisconnect
+        GoogleDisconnect,
+        AccountDelete
     }
 }

@@ -1,6 +1,7 @@
 using ExcursionSaaS.Application.DTOs.OrganisationDTOs;
 using ExcursionSaaS.Application.Interfaces;
 using ExcursionSaaS.Application.Interfaces.Communication;
+using ExcursionSaaS.Application.Interfaces.Organisations;
 using ExcursionSaaS.Application.Interfaces.Repositories;
 using ExcursionSaaS.Application.Services;
 using ExcursionSaaS.Domain.Entities;
@@ -21,20 +22,25 @@ public class OrganisationServiceTests
     private readonly IUserMfaRepository _mfa = Substitute.For<IUserMfaRepository>();
     private readonly IAuditLogRepository _audit = Substitute.For<IAuditLogRepository>();
     private readonly IEmailQueue _emails = Substitute.For<IEmailQueue>();
-    private readonly List<int> _usersWithMfa = [];
+    private readonly IOwnershipRepository _ownership = Substitute.For<IOwnershipRepository>();
+    private readonly IOwnershipTransferProcess _process = Substitute.For<IOwnershipTransferProcess>();
+    private readonly List<int> _usersWithMfa = [OwnerId, AdminId];
     private readonly OrganisationService _service;
 
     public OrganisationServiceTests()
     {
         _organisations.ExecuteWithUserLockAsync(Arg.Any<int>(), Arg.Any<Func<Task>>()).Returns(call => call.Arg<Func<Task>>()());
         _organisations.ExecuteWithOrganisationLockAsync(Arg.Any<int>(), Arg.Any<int?>(), Arg.Any<Func<Task>>()).Returns(call => call.Arg<Func<Task>>()());
+        _ownership.ExecuteWithLocksAsync(Arg.Any<Func<Task<RowLocks>>>(), Arg.Any<Func<Task<List<QueuedEmail>>>>()).Returns(call => call.Arg<Func<Task<List<QueuedEmail>>>>()());
+        _ownership.FindPendingOfferAsync(Arg.Any<int>()).Returns((OwnershipOffer?)null);
         _mfa.FindUsersWithoutMfaAsync(Arg.Any<IReadOnlyCollection<int>>()).Returns(call => call.Arg<IReadOnlyCollection<int>>().Except(_usersWithMfa).ToList());
         _users.FindByIdAsync(Arg.Any<int>()).Returns(call => new User
         {
             Id = call.Arg<int>(), Username = $"user{call.Arg<int>()}", Name = "Ana", Email = $"user{call.Arg<int>()}@example.test",
             MfaEnabledAt = _usersWithMfa.Contains(call.Arg<int>()) ? DateTime.UtcNow : null
         });
-        _service = new OrganisationService(_organisations, _notifications, _users, _mfa, _audit, Substitute.For<ICurrentUserService>(), _emails);
+        _service = new OrganisationService(_organisations, _notifications, _users, _mfa, _audit, Substitute.For<ICurrentUserService>(), _emails,
+            _ownership, _process, TimeProvider.System);
     }
 
     private Organisation AddOrganisation(Action<Organisation>? change = null)
@@ -68,14 +74,13 @@ public class OrganisationServiceTests
     };
 
     // Every management action shares the same permission rule.
-    public static TheoryData<string> ManagementActions => new() { "update", "delete", "remove", "transfer" };
+    public static TheoryData<string> ManagementActions => new() { "update", "delete", "remove" };
 
     private Task Run(string action, int requesterId, Roles role) => action switch
     {
         "update" => _service.UpdateOrganisationAsync(OrganisationId, UpdateDto(), requesterId, role),
         "delete" => _service.DeleteOrganisationAsync(OrganisationId, requesterId, role),
         "remove" => _service.RemoveFromOrganisationAsync(OrganisationId, requesterId, role, MemberId),
-        "transfer" => _service.TransferOwnershipAsync(OrganisationId, requesterId, role, MemberId),
         _ => throw new ArgumentOutOfRangeException(nameof(action))
     };
 
@@ -300,7 +305,7 @@ public class OrganisationServiceTests
     private static string[] Allowed(string who) => who switch
     {
         "Owner" => AllActions,
-        "Admin" => ["edit", "edit terms", "remove", "transfer", "delete"],
+        "Admin" => ["edit", "edit terms", "remove", "delete"],
         "Manager with MFA" => ["edit", "remove"],
         _ => []
     };
@@ -339,7 +344,7 @@ public class OrganisationServiceTests
             "edit terms" => _service.UpdateOrganisationAsync(OrganisationId, UpdateDto(), requesterId, requesterRole),
             "remove" => _service.RemoveFromOrganisationAsync(OrganisationId, requesterId, requesterRole, MemberId),
             "assign" => _service.ChangeMemberRoleAsync(OrganisationId, requesterId, requesterRole, MemberId, "Guide"),
-            "transfer" => _service.TransferOwnershipAsync(OrganisationId, requesterId, requesterRole, MemberId),
+            "transfer" => _service.OfferOwnershipAsync(OrganisationId, requesterId, requesterRole, MemberId),
             "delete" => _service.DeleteOrganisationAsync(OrganisationId, requesterId, requesterRole),
             _ => throw new ArgumentOutOfRangeException(nameof(action))
         };
@@ -537,15 +542,14 @@ public class OrganisationServiceTests
     #endregion
 
     [Fact]
-    public async Task Transfer_swaps_owner_and_participant_roles()
+    public async Task Transfer_only_makes_an_offer()
     {
         var organisation = AddOrganisation();
 
-        await _service.TransferOwnershipAsync(OrganisationId, OwnerId, Roles.User, MemberId);
+        await _service.OfferOwnershipAsync(OrganisationId, OwnerId, Roles.User, MemberId);
 
-        Assert.Equal(MemberId, organisation.OwnerId);
-        Assert.Equal(OrganisationMemberRole.Owner, organisation.Members.Single(m => m.MemberId == MemberId).Role);
-        Assert.Equal(OrganisationMemberRole.Participant, organisation.Members.Single(m => m.MemberId == OwnerId).Role);
+        await _process.Received(1).OfferTransferAsync(organisation, Arg.Is<User>(u => u.Id == MemberId), Arg.Is<AuditActor>(a => a.UserId == OwnerId), Arg.Any<List<QueuedEmail>>());
+        Assert.Equal((OwnerId, OrganisationMemberRole.Participant), (organisation.OwnerId, organisation.Members.Single(m => m.MemberId == MemberId).Role));
     }
 
     [Fact]
@@ -555,7 +559,7 @@ public class OrganisationServiceTests
 
         foreach (var target in new[] { OwnerId, StrangerId })
             await Assert.ThrowsAsync<InvalidOperationException>(
-                () => _service.TransferOwnershipAsync(OrganisationId, OwnerId, Roles.User, target));
+                () => _service.OfferOwnershipAsync(OrganisationId, OwnerId, Roles.User, target));
     }
 
     [Theory]
@@ -567,7 +571,7 @@ public class OrganisationServiceTests
         _organisations.GetPagedAsync(null, null, expectedPage, expectedSize)
             .Returns((new List<OrganisationSummaryProjectionDTO>(), 101));
 
-        var result = await _service.GetOrganisationsAsync(new OrganisationFilterDTO { Page = page, PageSize = size });
+        var result = await _service.GetOrganisationsAsync(new OrganisationFilterDTO { Page = page, PageSize = size }, requesterId: 0);
 
         Assert.Equal((expectedPage, expectedSize), (result.Page, result.PageSize));
         Assert.Equal((int)Math.Ceiling(101d / expectedSize), result.TotalPages);

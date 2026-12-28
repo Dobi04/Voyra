@@ -19,6 +19,8 @@ namespace ExcursionSaaS.Infrastructure.Persistence
         public DbSet<Organisation> Organisations => Set<Organisation>();
         public DbSet<OrganisationMember> OrganisationMembers => Set<OrganisationMember>();
 
+        public DbSet<OwnershipOffer> OwnershipOffers => Set<OwnershipOffer>();
+
         public DbSet<Event> Events => Set<Event>();
 
         public DbSet<Notification> Notifications => Set<Notification>();

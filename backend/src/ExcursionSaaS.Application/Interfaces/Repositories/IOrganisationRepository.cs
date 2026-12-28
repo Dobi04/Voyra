@@ -8,6 +8,8 @@ public interface IOrganisationRepository
 {
     #region Query Methods
     Task<Organisation?> GetOrganisationByIdAsync(int organisationId);
+    /// <summary>Without members whose accounts are deleted. The list in the entity contains them too.</summary>
+    Task<int> CountActiveMembersAsync(int organisationId);
     Task<OrganisationAccessProjectionDTO?> GetAccessAsync(int organisationId, int userId);
     Task<(List<OrganisationMemberDTO> Items, int TotalCount)> GetMembersAsync(int organisationId, int page, int pageSize);
     Task<List<OrganisationSummaryProjectionDTO>> GetTopByPopularityAsync(int count);
@@ -17,6 +19,8 @@ public interface IOrganisationRepository
     Task<int> CountOwnedByUserAsync(int ownerId);
     /// <summary>Whether the user has one of these roles in any organisation.</summary>
     Task<bool> HasAnyRoleAsync(int userId, IReadOnlyCollection<OrganisationMemberRole> roles);
+    /// <summary>In which of these organisations the user has one of the roles.</summary>
+    Task<List<int>> FindWithRoleAsync(int userId, IReadOnlyCollection<OrganisationMemberRole> roles, IReadOnlyCollection<int> organisationIds);
     Task<(List<OrganisationSummaryProjectionDTO> Items, int TotalCount)> GetPagedAsync(string? search, string? type, int page, int pageSize);
     #endregion
 

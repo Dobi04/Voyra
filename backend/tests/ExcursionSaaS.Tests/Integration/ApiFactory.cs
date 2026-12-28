@@ -1,7 +1,9 @@
 using ExcursionSaaS.Application.Interfaces.Communication;
 using ExcursionSaaS.Application.Interfaces.Security;
+using ExcursionSaaS.Application.Services;
 using ExcursionSaaS.Domain.Entities;
 using ExcursionSaaS.Domain.Enums.Users;
+using ExcursionSaaS.Infrastructure.Maintenance;
 using ExcursionSaaS.Infrastructure.Persistence;
 using ExcursionSaaS.Infrastructure.Security;
 using Microsoft.AspNetCore.Builder;
@@ -41,8 +43,20 @@ public sealed class ApiCollection : ICollectionFixture<ApiFactory>
     public const string Name = "api";
 }
 
+/// <summary>The clock of the API. It runs like the real one until a test stops it at a moment of its choice.</summary>
+public sealed class TestClock : TimeProvider
+{
+    public DateTime? StoppedAt { get; set; }
+
+    public override DateTimeOffset GetUtcNow() =>
+        StoppedAt is { } moment ? new DateTimeOffset(DateTime.SpecifyKind(moment, DateTimeKind.Utc)) : base.GetUtcNow();
+}
+
 public sealed class FakeEmailSender : IEmailSender
 {
+    /// <summary>Every email, in the order of sending.</summary>
+    public ConcurrentQueue<(string To, string Subject, string Body)> Sent { get; } = new();
+
     public ConcurrentDictionary<string, string> LastBody { get; } = new();
 
     /// <summary>Sending to these addresses fails, as if the mail server were down. The value counts the attempts.</summary>
@@ -57,6 +71,7 @@ public sealed class FakeEmailSender : IEmailSender
         }
 
         LastBody[toEmail] = htmlBody;
+        Sent.Enqueue((toEmail, subject, htmlBody));
         return Task.CompletedTask;
     }
 
@@ -67,6 +82,15 @@ public sealed class FakeEmailSender : IEmailSender
             $"No email with '{expected}' arrived.");
         return LastBody[address];
     }
+
+    /// <summary>Waits for this many emails with the subject, and returns the text of the last one.</summary>
+    public async Task<string> WaitForSubjectAsync(string address, string subject, int count = 1)
+    {
+        await WaitUntilAsync(() => Count(address, subject) >= count, $"{count} emails '{subject}' did not arrive, only {Count(address, subject)}.");
+        return Sent.Last(e => e.To == address && e.Subject == subject).Body;
+    }
+
+    public int Count(string address, string subject) => Sent.Count(e => e.To == address && e.Subject == subject);
 
     public Task WaitForFailureAsync(string address) =>
         WaitUntilAsync(() => Failing[address] > 0, "Nothing tried to send the email.");
@@ -88,14 +112,17 @@ public sealed class FakeEmailSender : IEmailSender
 /// </summary>
 public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
+    public const string PublicUrl = "https://voyra.test";
     private const string ClientIpHeader = "X-Test-Client-Ip";
     private static int _counter;
 
     private readonly string _databaseName = $"voyra_test_{Guid.NewGuid():N}";
     private readonly string _uploads = Directory.CreateTempSubdirectory("voyra-tests-").FullName;
 
+    public string LogoFolder => Path.Combine(_uploads, "logos");
     public FakeEmailSender Email { get; } = new();
     public FakeGoogle Google { get; } = new();
+    public TestClock Clock { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -110,12 +137,16 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Jwt:ExpirationMinutes", "10");
         builder.UseSetting("Mfa:EncryptionKey", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
         builder.UseSetting("Uploads:Path", _uploads);
+        builder.UseSetting("App:PublicUrl", PublicUrl);
+        // Tests start the maintenance themselves, at the moment that they need.
+        builder.UseSetting(AccountMaintenanceJob.EnabledSetting, "false");
         builder.UseSetting("Google:ClientId", FakeGoogle.ClientId);
         builder.UseSetting("Google:ClientSecret", FakeGoogle.ClientSecret);
         builder.UseSetting("Google:RedirectUri", FakeGoogle.RedirectUri);
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<IEmailSender>(Email);
+            services.AddSingleton<TimeProvider>(Clock);
             services.AddSingleton(new GoogleBackchannel(Google));
             services.AddSingleton<IStartupFilter, ClientIpFilter>();
         });
@@ -150,13 +181,15 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         return client;
     }
 
-    public async Task<(HttpClient Client, User User)> SignInAsync(Roles role)
+    /// <summary>By default an administrator has MFA, because without it they could only set it up.</summary>
+    public async Task<(HttpClient Client, User User)> SignInAsync(Roles role, bool? hasMfa = null)
     {
         var name = $"u{Guid.NewGuid():N}"[..20];
         var user = new User
         {
             Name = "Test", Surname = "User", Username = name, Email = $"{name}@example.test",
-            PasswordHash = "unused", Role = role, isEmailVerified = true
+            PasswordHash = "unused", Role = role, isEmailVerified = true,
+            MfaEnabledAt = hasMfa ?? MfaPolicy.IsRequired(role) ? DateTime.UtcNow : null
         };
         await WithDbAsync(async db => { db.Users.Add(user); await db.SaveChangesAsync(); });
 

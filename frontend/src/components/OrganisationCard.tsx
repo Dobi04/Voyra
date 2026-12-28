@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import type { OrganisationSummary } from '../types/organisation';
+import RoleMfaReminder from '../features/organisations/RoleMfaReminder';
 import OrganisationLogo from './OrganisationLogo';
 
 type OrganisationCardProps = {
@@ -28,6 +29,7 @@ export default function OrganisationCard({ isDark, organisation }: OrganisationC
         <span>{organisation.membersCount} members</span>
         <span>★ {organisation.averageRating.toFixed(1)} ({organisation.ratingsCount})</span>
       </div>
+      {organisation.isWaitingForMfa && <RoleMfaReminder isDark={isDark} className="mt-4" />}
       <button
         type="button"
         onClick={() => navigate(`/organisations/${organisation.id}`)}

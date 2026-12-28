@@ -43,7 +43,7 @@ public class OrganisationApiTests(ApiFactory api)
     [MySqlFact]
     public async Task Anonymous_visitors_can_browse_but_not_act()
     {
-        var (owner, _) = await api.SignInAsync(Roles.User);
+        var (owner, _) = await api.SignInAsync(Roles.User, hasMfa: true);
         var id = await Create(owner, Body(NewName()));
         var visitor = api.CreateApiClient();
 
@@ -66,7 +66,7 @@ public class OrganisationApiTests(ApiFactory api)
     [MySqlFact]
     public async Task Membership_lifecycle()
     {
-        var (owner, ownerUser) = await api.SignInAsync(Roles.User);
+        var (owner, ownerUser) = await api.SignInAsync(Roles.User, hasMfa: true);
         var (member, memberUser) = await api.SignInAsync(Roles.User);
         var id = await Create(owner, Body(NewName(), plan: "Paid", monthlyPrice: 10));
 
@@ -86,8 +86,8 @@ public class OrganisationApiTests(ApiFactory api)
     [MySqlFact]
     public async Task Only_the_owner_or_an_admin_can_change_or_delete()
     {
-        var (owner, _) = await api.SignInAsync(Roles.User);
-        var (otherOwner, _) = await api.SignInAsync(Roles.User);
+        var (owner, _) = await api.SignInAsync(Roles.User, hasMfa: true);
+        var (otherOwner, _) = await api.SignInAsync(Roles.User, hasMfa: true);
         var (admin, _) = await api.SignInAsync(Roles.Admin);
         var (user, _) = await api.SignInAsync(Roles.User);
         var id = await Create(owner, Body(NewName()));
@@ -109,9 +109,9 @@ public class OrganisationApiTests(ApiFactory api)
     [InlineData("other owner")]
     public async Task Management_is_refused_and_changes_nothing(string who)
     {
-        var (owner, ownerUser) = await api.SignInAsync(Roles.User);
+        var (owner, ownerUser) = await api.SignInAsync(Roles.User, hasMfa: true);
         var (target, targetUser) = await api.SignInAsync(Roles.User);
-        var (requester, requesterUser) = await api.SignInAsync(Roles.User);
+        var (requester, requesterUser) = await api.SignInAsync(Roles.User, hasMfa: who == "other owner");
         var name = NewName();
         var id = await Create(owner, Body(name));
         await AssertStatus(HttpStatusCode.OK, target.PostAsync($"/api/Organisation/{id}/join", null));
@@ -136,7 +136,7 @@ public class OrganisationApiTests(ApiFactory api)
     [MySqlFact]
     public async Task Members_see_the_member_list_without_personal_data()
     {
-        var (owner, ownerUser) = await api.SignInAsync(Roles.User);
+        var (owner, ownerUser) = await api.SignInAsync(Roles.User, hasMfa: true);
         var (member, memberUser) = await api.SignInAsync(Roles.User);
         var id = await Create(owner, Body(NewName()));
         await AssertStatus(HttpStatusCode.OK, member.PostAsync($"/api/Organisation/{id}/join", null));
@@ -164,7 +164,7 @@ public class OrganisationApiTests(ApiFactory api)
     [MySqlFact]
     public async Task Deleting_removes_what_the_page_warns_about()
     {
-        var (owner, ownerUser) = await api.SignInAsync(Roles.User);
+        var (owner, ownerUser) = await api.SignInAsync(Roles.User, hasMfa: true);
         var id = await Create(owner, Body(NewName()));
         await api.WithDbAsync(async db =>
         {
@@ -186,13 +186,14 @@ public class OrganisationApiTests(ApiFactory api)
     [MySqlFact]
     public async Task Member_list_is_paged_with_the_owner_first_even_after_a_transfer()
     {
-        var (owner, ownerUser) = await api.SignInAsync(Roles.User);
+        var (owner, ownerUser) = await api.SignInAsync(Roles.User, hasMfa: true);
         var (first, _) = await api.SignInAsync(Roles.User);
-        var (last, lastUser) = await api.SignInAsync(Roles.User);
+        var (last, lastUser) = await api.SignInAsync(Roles.User, hasMfa: true);
         var id = await Create(owner, Body(NewName()));
         await first.PostAsync($"/api/Organisation/{id}/join", null);
         await last.PostAsync($"/api/Organisation/{id}/join", null);
         await AssertStatus(HttpStatusCode.OK, owner.PostAsync($"/api/Organisation/{id}/promote/{lastUser.Id}", null));
+        await AcceptOnlyOffer(last);
 
         var pages = new List<JsonElement>();
         for (var page = 1; page <= 2; page++)
@@ -207,9 +208,9 @@ public class OrganisationApiTests(ApiFactory api)
     [MySqlFact]
     public async Task Member_list_is_refused_to_everyone_who_is_not_a_member()
     {
-        var (owner, _) = await api.SignInAsync(Roles.User);
+        var (owner, _) = await api.SignInAsync(Roles.User, hasMfa: true);
         var (stranger, _) = await api.SignInAsync(Roles.User);
-        var (otherOwner, _) = await api.SignInAsync(Roles.User);
+        var (otherOwner, _) = await api.SignInAsync(Roles.User, hasMfa: true);
         var (admin, _) = await api.SignInAsync(Roles.Admin);
         await Create(otherOwner, Body(NewName()));
         var publicId = await Create(owner, Body(NewName()));
@@ -231,7 +232,7 @@ public class OrganisationApiTests(ApiFactory api)
     [MySqlFact]
     public async Task Private_organisations_stay_private()
     {
-        var (owner, _) = await api.SignInAsync(Roles.User);
+        var (owner, _) = await api.SignInAsync(Roles.User, hasMfa: true);
         var (stranger, _) = await api.SignInAsync(Roles.User);
         var name = NewName();
         var id = await Create(owner, Body(name, visibility: "Private", latitude: 1, longitude: 1));
@@ -247,7 +248,7 @@ public class OrganisationApiTests(ApiFactory api)
     [MySqlFact]
     public async Task A_user_creates_up_to_the_limit_and_frees_a_place_by_deleting()
     {
-        var (user, account) = await api.SignInAsync(Roles.User);
+        var (user, account) = await api.SignInAsync(Roles.User, hasMfa: true);
         Assert.Empty((await user.GetFromJsonAsync<JsonElement>("/api/Organisation/owned")).EnumerateArray());
 
         var first = await Create(user, Body(NewName()));
@@ -272,7 +273,7 @@ public class OrganisationApiTests(ApiFactory api)
     [MySqlFact]
     public async Task Simultaneous_requests_cannot_exceed_the_limit()
     {
-        var (user, account) = await api.SignInAsync(Roles.User);
+        var (user, account) = await api.SignInAsync(Roles.User, hasMfa: true);
 
         var responses = await Task.WhenAll(Enumerable.Range(0, 10)
             .Select(_ => user.PostAsJsonAsync("/api/Organisation", Body(NewName()))));
@@ -280,6 +281,12 @@ public class OrganisationApiTests(ApiFactory api)
         Assert.Equal(2, responses.Count(r => r.StatusCode == HttpStatusCode.Created));
         Assert.Equal(8, responses.Count(r => r.StatusCode == HttpStatusCode.Conflict));
         await api.WithDbAsync(async db => Assert.Equal(2, await db.Organisations.CountAsync(o => o.OwnerId == account.Id)));
+    }
+
+    private static async Task AcceptOnlyOffer(HttpClient candidate)
+    {
+        var offer = Assert.Single((await candidate.GetFromJsonAsync<JsonElement>("/api/Organisation/offers")).EnumerateArray());
+        await AssertStatus(HttpStatusCode.NoContent, candidate.PostAsync($"/api/Organisation/offers/{offer.GetProperty("id").GetInt32()}/accept", null));
     }
 
     [MySqlFact]
@@ -293,14 +300,15 @@ public class OrganisationApiTests(ApiFactory api)
     [MySqlFact]
     public async Task Receiving_ownership_may_exceed_the_limit_but_then_creating_is_refused()
     {
-        var (owner, _) = await api.SignInAsync(Roles.User);
-        var (next, nextUser) = await api.SignInAsync(Roles.User);
+        var (owner, _) = await api.SignInAsync(Roles.User, hasMfa: true);
+        var (next, nextUser) = await api.SignInAsync(Roles.User, hasMfa: true);
         var id = await Create(owner, Body(NewName()));
         await Create(next, Body(NewName()));
         await Create(next, Body(NewName()));
         await next.PostAsync($"/api/Organisation/{id}/join", null);
 
         await AssertStatus(HttpStatusCode.OK, owner.PostAsync($"/api/Organisation/{id}/promote/{nextUser.Id}", null));
+        await AcceptOnlyOffer(next);
 
         Assert.Equal(3, (await next.GetFromJsonAsync<JsonElement>("/api/Organisation/owned")).GetArrayLength());
         await AssertStatus(HttpStatusCode.Conflict, next.PostAsJsonAsync("/api/Organisation", Body(NewName())));
@@ -309,13 +317,14 @@ public class OrganisationApiTests(ApiFactory api)
     [MySqlFact]
     public async Task Ownership_transfer()
     {
-        var (owner, _) = await api.SignInAsync(Roles.User);
-        var (next, nextUser) = await api.SignInAsync(Roles.User);
+        var (owner, _) = await api.SignInAsync(Roles.User, hasMfa: true);
+        var (next, nextUser) = await api.SignInAsync(Roles.User, hasMfa: true);
         var id = await Create(owner, Body(NewName()));
         await next.PostAsync($"/api/Organisation/{id}/join", null);
 
         await AssertStatus(HttpStatusCode.Forbidden, next.PostAsync($"/api/Organisation/{id}/promote/{nextUser.Id}", null));
         await AssertStatus(HttpStatusCode.OK, owner.PostAsync($"/api/Organisation/{id}/promote/{nextUser.Id}", null));
+        await AcceptOnlyOffer(next);
 
         await AssertStatus(HttpStatusCode.Forbidden, owner.DeleteAsync($"/api/Organisation/{id}"));
         Assert.Single((await next.GetFromJsonAsync<JsonElement>("/api/Organisation/owned")).EnumerateArray());
@@ -341,7 +350,7 @@ public class OrganisationApiTests(ApiFactory api)
     [MySqlFact]
     public async Task Nearest_organisations_come_first_with_a_realistic_distance()
     {
-        var (owner, _) = await api.SignInAsync(Roles.User);
+        var (owner, _) = await api.SignInAsync(Roles.User, hasMfa: true);
         var noviSad = NewName();
         var nis = NewName();
         await Create(owner, Body(nis, latitude: 43.3209, longitude: 21.8958));
@@ -360,7 +369,7 @@ public class OrganisationApiTests(ApiFactory api)
     [MySqlFact]
     public async Task Logo_upload_accepts_images_only_and_serves_them_safely()
     {
-        var (owner, _) = await api.SignInAsync(Roles.User);
+        var (owner, _) = await api.SignInAsync(Roles.User, hasMfa: true);
 
         await AssertStatus(HttpStatusCode.BadRequest, owner.PostAsync("/api/Organisation/logo", LogoFile("<script>"u8.ToArray())));
 
@@ -412,7 +421,7 @@ public class OrganisationApiTests(ApiFactory api)
     [MySqlFact]
     public async Task Changes_are_audited_and_visible_only_to_admins()
     {
-        var (owner, ownerUser) = await api.SignInAsync(Roles.User);
+        var (owner, ownerUser) = await api.SignInAsync(Roles.User, hasMfa: true);
         var (admin, _) = await api.SignInAsync(Roles.Admin);
         var id = await Create(owner, Body(NewName()));
         await owner.DeleteAsync($"/api/Organisation/{id}");

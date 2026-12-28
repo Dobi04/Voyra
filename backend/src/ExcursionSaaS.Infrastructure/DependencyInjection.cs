@@ -4,6 +4,7 @@ using ExcursionSaaS.Application.Interfaces.Security;
 using ExcursionSaaS.Application.Interfaces.Storage;
 using ExcursionSaaS.Infrastructure.Communication;
 using ExcursionSaaS.Infrastructure.EmailVerification;
+using ExcursionSaaS.Infrastructure.Maintenance;
 using ExcursionSaaS.Infrastructure.Persistence;
 using ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories;
 using ExcursionSaaS.Infrastructure.Security;
@@ -48,7 +49,12 @@ namespace ExcursionSaaS.Infrastructure
             services.AddSingleton<IEmailQueue>(provider => provider.GetRequiredService<EmailQueue>());
             services.AddHostedService(provider => provider.GetRequiredService<EmailQueue>());
 
+            services.AddSingleton<IAppLinks, AppLinks>();
+
             services.AddScoped<IOrganisationRepository, OrganisationRepository>();
+            services.AddScoped<IOwnershipRepository, OwnershipRepository>();
+            services.AddSingleton<AccountMaintenanceJob>();
+            services.AddHostedService(provider => provider.GetRequiredService<AccountMaintenanceJob>());
 
 
             services.AddScoped<INotificationRepository, NotificationRepository>();

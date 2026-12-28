@@ -12,6 +12,7 @@ header, which stays visible when the sidebar is collapsed.
 | Username, password | Not yet, see issue 29 |
 | Two-factor authentication | Yes, on `/account/mfa` |
 | Google account | Can be connected and disconnected, on `/account/google` |
+| Deleting the account | Yes, on `/account/delete`: see [Deleting an account](account-deletion.md) |
 | Email | No |
 | Role | Not here |
 
@@ -26,8 +27,8 @@ header, which stays visible when the sidebar is collapsed.
 
 The "Security and sign-in" section shows whether [two-factor authentication](authentication.md#two-factor-authentication)
 is on and links to its page, and does the same for [Google](authentication.md#connecting-and-disconnecting). The Google card
-is hidden when Google is not configured, unless the account is already connected. The other cards are placeholders for the
-password and account deletion.
+is hidden when Google is not configured, unless the account is already connected. It also links to deleting
+the account. The card for the password is a placeholder.
 
 `GET /api/Account` returns `hasPassword`, so the pages know whether to ask for the password or for a new Google sign-in.
 The API checks it again.

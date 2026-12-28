@@ -68,6 +68,8 @@ namespace ExcursionSaaS.Infrastructure.Migrations
 
                     b.HasIndex("Timestamp");
 
+                    b.HasIndex("UserId");
+
                     b.HasIndex("EntityName", "EntityId");
 
                     b.ToTable("AuditLog", (string)null);
@@ -298,6 +300,59 @@ namespace ExcursionSaaS.Infrastructure.Migrations
                     b.ToTable("OrganisationMember", (string)null);
                 });
 
+            modelBuilder.Entity("ExcursionSaaS.Domain.Entities.OwnershipOffer", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CandidateId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("ClosedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<bool>("IsChosenByOwner")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int>("OrganisationId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("PendingOrganisationId")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("int")
+                        .HasComputedColumnSql("CASE WHEN `Status` = 'Pending' THEN `OrganisationId` END", false);
+
+                    b.Property<DateTime?>("ReminderSentAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CandidateId");
+
+                    b.HasIndex("OrganisationId");
+
+                    b.HasIndex("PendingOrganisationId")
+                        .IsUnique();
+
+                    b.HasIndex("Status", "ExpiresAt");
+
+                    b.ToTable("OwnershipOffer", (string)null);
+                });
+
             modelBuilder.Entity("ExcursionSaaS.Domain.Entities.PendingUserRegistration", b =>
                 {
                     b.Property<int>("Id")
@@ -395,6 +450,12 @@ namespace ExcursionSaaS.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<DateTime?>("DeactivatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("DeletionDueAt")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -450,6 +511,8 @@ namespace ExcursionSaaS.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("DeletionDueAt");
+
                     b.HasIndex("Email")
                         .IsUnique();
 
@@ -461,6 +524,8 @@ namespace ExcursionSaaS.Infrastructure.Migrations
 
                     b.ToTable("User", null, t =>
                         {
+                            t.HasCheckConstraint("CK_User_DeactivatedWithDueDate", "(`DeactivatedAt` IS NULL) = (`DeletionDueAt` IS NULL)");
+
                             t.HasCheckConstraint("CK_User_HasSignInMethod", "`PasswordHash` IS NOT NULL OR `GoogleSubject` IS NOT NULL");
                         });
                 });
@@ -637,6 +702,25 @@ namespace ExcursionSaaS.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Member");
+
+                    b.Navigation("Organisation");
+                });
+
+            modelBuilder.Entity("ExcursionSaaS.Domain.Entities.OwnershipOffer", b =>
+                {
+                    b.HasOne("ExcursionSaaS.Domain.Entities.User", "Candidate")
+                        .WithMany()
+                        .HasForeignKey("CandidateId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ExcursionSaaS.Domain.Entities.Organisation", "Organisation")
+                        .WithMany()
+                        .HasForeignKey("OrganisationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Candidate");
 
                     b.Navigation("Organisation");
                 });

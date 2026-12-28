@@ -31,6 +31,15 @@ namespace ExcursionSaaS.Infrastructure.Persistence
             nameof(UserMfa.PendingSecret)
         };
 
+        // Also replaced when a user is deleted. The entry would otherwise keep what the deletion should remove.
+        private static readonly HashSet<string> PersonalColumns = new(StringComparer.Ordinal)
+        {
+            nameof(User.Name),
+            nameof(User.Surname),
+            nameof(User.Username),
+            nameof(User.Email)
+        };
+
         private readonly ICurrentUserService _currentUserService;
         private List<PendingAuditEntry>? _pendingEntries;
 
@@ -127,11 +136,15 @@ namespace ExcursionSaaS.Infrastructure.Persistence
                     continue;
 
                 var value = useOriginalValues ? property.OriginalValue : property.CurrentValue;
-                values[property.Metadata.Name] = SecretColumns.Contains(property.Metadata.Name) ? "***" : value;
+                values[property.Metadata.Name] = IsHidden(entry, property.Metadata.Name) ? "***" : value;
             }
 
             return values.Count == 0 ? null : JsonSerializer.Serialize(values);
         }
+
+        private static bool IsHidden(EntityEntry entry, string column) =>
+            SecretColumns.Contains(column)
+            || (entry is { Entity: User, State: EntityState.Deleted } && PersonalColumns.Contains(column));
 
         private sealed record PendingAuditEntry(
             EntityEntry Entry,

@@ -1,6 +1,7 @@
 using ExcursionSaaS.Application.DTOs.AuthDTOs;
 using ExcursionSaaS.Application.DTOs.EmailVerificationDTOs;
 using ExcursionSaaS.Application.Interfaces;
+using ExcursionSaaS.Application.Interfaces.Accounts;
 using ExcursionSaaS.Application.Interfaces.Authentication;
 using ExcursionSaaS.Application.Interfaces.Communication;
 using ExcursionSaaS.Application.Interfaces.Repositories;
@@ -37,7 +38,7 @@ public class AuthServiceTests
             .Returns(call => call.ArgAt<string>(1) == $"hash:{call.ArgAt<string>(0)}");
         _tokens.GenerateToken(Arg.Any<User>()).Returns(call => $"token:{call.Arg<User>().Role}");
         _service = new AuthService(_users, _tokens, _hasher, _emails, _audit, Substitute.For<ICurrentUserService>(),
-            _mfaTokens, _secondFactor, _linker);
+            _mfaTokens, _secondFactor, _linker, Substitute.For<IAccountRestoreService>(), TimeProvider.System);
     }
 
     private User AddUser(Roles role = Roles.User, bool verified = true)

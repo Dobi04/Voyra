@@ -30,7 +30,7 @@ public class PasswordResetServiceTests
         _users.FindByEmailAsync(Email).Returns(_user);
         _codes.TryConsumeAsync(Arg.Any<int>(), Arg.Any<string>()).Returns(true);
         _codes.TryUseAttemptAsync(Arg.Any<int>(), Arg.Any<int>()).Returns(true);
-        _service = new PasswordResetService(_users, new UserCodeService(_users, _codes, _hasher), Substitute.For<IPasswordAttemptRepository>(), _hasher, _emails, _audit, Substitute.For<ICurrentUserService>());
+        _service = new PasswordResetService(_users, new UserCodeService(_users, _codes, _hasher), Substitute.For<IPasswordAttemptRepository>(), _hasher, _emails, _audit, Substitute.For<ICurrentUserService>(), TimeProvider.System);
     }
 
     private UserCode AddCode(Action<UserCode>? change = null)

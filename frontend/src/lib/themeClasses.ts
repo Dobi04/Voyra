@@ -31,6 +31,11 @@ export function getFormClasses(isDark: boolean) {
   };
 }
 
+/** Something the user should know or do, inside a card or between cards. */
+export function getNoticeClasses(isDark: boolean) {
+  return `rounded-xl border p-4 text-sm leading-6 ${isDark ? 'border-brand-500/30 bg-brand-500/10 text-slate-200' : 'border-brand-200 bg-brand-50 text-slate-700'}`;
+}
+
 export function getThemeClasses(theme: Theme) {
   const isDark = theme === 'dark';
 

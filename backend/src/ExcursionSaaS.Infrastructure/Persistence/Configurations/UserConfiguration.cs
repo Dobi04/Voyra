@@ -9,8 +9,12 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations
         public void Configure(EntityTypeBuilder<User> builder)
         {
             // Also stops simultaneous requests from leaving an account that nobody can sign in to.
-            builder.ToTable("User", table => table.HasCheckConstraint(
-                "CK_User_HasSignInMethod", "`PasswordHash` IS NOT NULL OR `GoogleSubject` IS NOT NULL"));
+            builder.ToTable("User", table =>
+            {
+                table.HasCheckConstraint("CK_User_HasSignInMethod", "`PasswordHash` IS NOT NULL OR `GoogleSubject` IS NOT NULL");
+                // A deactivated account without a date would never be deleted, and one with only a date would be deleted while in use.
+                table.HasCheckConstraint("CK_User_DeactivatedWithDueDate", "(`DeactivatedAt` IS NULL) = (`DeletionDueAt` IS NULL)");
+            });
 
             builder.HasKey(u => u.Id);
             
@@ -33,6 +37,8 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations
             builder.HasIndex(u => u.Username).IsUnique();
             builder.HasIndex(u => u.Email).IsUnique();
             builder.HasIndex(u => u.GoogleSubject).IsUnique();
+            // The maintenance job looks for due accounts.
+            builder.HasIndex(u => u.DeletionDueAt);
         }
     }
 }

@@ -35,12 +35,16 @@ export type OrganisationDetails = {
   organisationName: string;
   organisationLogo: string | null;
   organisationDescription: string | null;
-  ownerId: number;
+  /** Null while the organisation is suspended, like the name. */
+  ownerId: number | null;
   isMember: boolean;
   myRole: OrganisationRole | null;
   /** The current user's own role has no additional rights until they turn on two-factor authentication. */
   isWaitingForMfa: boolean;
-  ownerUsername: string;
+  ownerUsername: string | null;
+  /** The owner has deleted the account and nobody has taken over yet, so everything is read-only. */
+  isSuspended: boolean;
+  suspendedUntil: string | null;
   visibility: 'Public' | 'Private';
   status: string;
   type: string;
@@ -66,8 +70,18 @@ export type JoinedOrganisation = {
   paymentStatus: string;
   myRole: string;
   joinedAt: string;
+  suspendedUntil: string | null;
   memberCount: number;
   unreadNotificationsCount: number;
+};
+
+/** An organisation that the current user can take over. */
+export type OwnershipOffer = {
+  id: number;
+  organisationId: number;
+  organisationName: string;
+  organisationLogo: string | null;
+  expiresAt: string;
 };
 
 export type OrganisationPayload = {

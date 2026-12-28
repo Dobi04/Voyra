@@ -1,3 +1,4 @@
+using ExcursionSaaS.Application.Interfaces.Communication;
 using ExcursionSaaS.API.Extensions;
 using ExcursionSaaS.API.Services;
 using ExcursionSaaS.Application;
@@ -191,6 +192,8 @@ var app = builder.Build();
 _ = app.Services.GetRequiredService<ISecretProtector>();
 // The same for a partial Google configuration.
 _ = app.Services.GetRequiredService<IGoogleIdentityProvider>();
+// And for a wrong App:PublicUrl, which would otherwise appear only in emails.
+_ = app.Services.GetRequiredService<IAppLinks>();
 
 if (forwardedHeadersEnabled)
     app.UseForwardedHeaders();

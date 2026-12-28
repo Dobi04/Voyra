@@ -1,4 +1,5 @@
-﻿using ExcursionSaaS.Application.DTOs.AdminDTOs;
+﻿using ExcursionSaaS.Domain.Enums.AuditLogs;
+using ExcursionSaaS.Application.DTOs.AdminDTOs;
 using ExcursionSaaS.Domain.Entities;
 using ExcursionSaaS.Domain.Enums.Users;
 
@@ -22,6 +23,10 @@ public interface IUserRepository
     Task<User?> FindByIdAsync(int id);
     Task<User?> FindByGoogleSubjectAsync(string subject);
     Task<int?> GetSessionVersionAsync(int id);
+    /// <summary>Null also for a deactivated account.</summary>
+    Task<int?> GetActiveSessionVersionAsync(int id);
+    /// <summary>How many times the user did this, according to the audit log.</summary>
+    Task<int> CountAuditedAsync(int userId, AuditAction action, DateTime since);
     Task<PendingUserRegistration?> FindPendingByUsernameAsync(string username);
     Task<PendingUserRegistration?> FindPendingByEmailAsync(string email);
     Task<(List<AccountWithoutMfaDTO> Items, int TotalCount)> GetWithoutMfaAsync(IReadOnlyCollection<Roles> exemptRoles, int page, int pageSize);

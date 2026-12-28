@@ -8,6 +8,7 @@ namespace ExcursionSaaS.Application.DTOs.OrganisationDTOs
         public int OwnerId { get; set; }
         public OrganisationVisibility Visibility { get; set; }
         public OrganisationStatus Status { get; set; }
+        public bool IsSuspended { get; set; }
         public bool HasMembership { get; set; }
     }
 }

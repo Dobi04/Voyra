@@ -34,6 +34,9 @@ authentication (MFA) has them too.
 
 Opening a hidden private organisation or its list of members returns 404, as if it did not exist.
 
+While the owner's account is deleted, the organisation is suspended. Nobody can change it, and only its members see it: see
+[Suspension](account-deletion.md#suspension).
+
 Admins have no special access to what belongs to other people: they see a private organisation and the list of
 members only as members. The API lets them edit and delete any organisation, but the page offers them nothing extra.
 They assign roles only in organisations they own.
@@ -48,7 +51,7 @@ no other code compares role names, except for `Owner`, which only a transfer cha
   list are accepted (400). `Owner` is refused (400), because it changes only by transferring the ownership. Changing
   your own role returns 409. `GET /api/Organisation/{id}/assignable-roles` gives the dialog its roles and descriptions.
 - **The member is told by email**, and `OrganisationRoleChanged` goes to the [audit log](audit-log.md). Choosing the
-  current role again does neither. A transfer sends no email.
+  current role again does neither.
 - **Limit:** 30 requests per hour and account, then 429, because every change sends an email. The counter works
   like the one for [logos](#logos).
 - **PUT replaces every field**, so a Manager also sends the visibility, plan and prices. The API compares them with the
@@ -64,6 +67,11 @@ no other code compares role names, except for `Owner`, which only a transfer cha
   codes work. This is the same for accounts without a password.
 - `isWaitingForMfa` in the list of members is sent only to the owner and to that Manager. For others it is left out,
   because it says whose account is less protected.
+
+### Owners and MFA
+
+Every owner without MFA sees a reminder with a link to the setup, on My Organisations and on the page of the organisation.
+It blocks nothing. Requiring MFA is issue 30.
 
 ### Simultaneous changes
 
@@ -105,7 +113,8 @@ the role `Participant`.
 | Members | No | Yes | With "Remove", except for the owner and managers | With "Change role" and "Remove" |
 | Bottom of the page | Nothing | Leave | Leave | Transfer, delete, and why the owner cannot leave |
 
-A Manager without MFA sees the page of a member, with a link to the setup.
+A Manager without MFA sees the page of a member, with a link to the setup. In a suspended organisation everyone sees the
+page of a member, with the reason and the date.
 
 - `features/organisations/permissions.ts` is the only place in the frontend that maps a role to actions. It only
   affects the display: the API decides. A role it does not know gets the rights of a participant.
@@ -131,7 +140,8 @@ joined. A page has up to 100 members. Each one has `memberId` (the user's id, us
   paid one gives `PendingPayment`. Payments are not implemented, so that status never changes, not even when the
   owner switches the organisation to `Free`.
 - **Transferring:** the new owner must already be a member. The limit does not apply, so a transfer can put someone
-  above it. The previous owner becomes a `Participant`.
+  above it. The previous owner becomes a `Participant`. The new owner gets an email. A deleted account is refused like someone
+  who is not a member. When an owner deletes the account, someone must [accept an offer](account-deletion.md#who-gets-the-offer) instead.
 - **Deleting:** removes the row with its memberships, events and notifications.
 - Creating locks the user's row (`SELECT ... FOR UPDATE`) before counting, in the same transaction as the insert.
   Without the lock, simultaneous requests would all count the same number and exceed the limit.
@@ -160,4 +170,5 @@ or updating an organisation.
 
 Files are stored on the API's disk (`Uploads:Path`), so that folder needs persistent storage and
 backups. Several API instances would need shared storage through another `ILogoStorage`. Logos that
-are uploaded but never used, or later replaced, are not deleted.
+are uploaded but never used, later replaced, or left by an organisation that its owner deleted, are not deleted. Only the
+permanent [deletion of an account](account-deletion.md#what-is-deleted) deletes the logos of its organisations.

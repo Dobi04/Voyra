@@ -34,10 +34,11 @@ const permissionsByRole: Record<OrganisationRole, OrganisationPermissions> = {
 
 /**
  * What the page offers to a role in the organisation. This is only for display: the API decides.
- * A role that waits for two-factor authentication offers what every member has.
+ * A role that waits for two-factor authentication offers what every member has, and so does every role while the
+ * organisation is suspended.
  */
-export function getPermissions(role: OrganisationRole | null, isWaitingForMfa = false): OrganisationPermissions {
+export function getPermissions(role: OrganisationRole | null, isWaitingForMfa = false, isSuspended = false): OrganisationPermissions {
   if (!role) return nothing;
   // The same for a role this version does not know yet.
-  return isWaitingForMfa ? member : permissionsByRole[role] ?? member;
+  return isWaitingForMfa || isSuspended ? member : permissionsByRole[role] ?? member;
 }

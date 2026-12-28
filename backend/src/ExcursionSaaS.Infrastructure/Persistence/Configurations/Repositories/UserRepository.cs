@@ -1,6 +1,7 @@
 ﻿using ExcursionSaaS.Application.DTOs.AdminDTOs;
 using ExcursionSaaS.Application.Interfaces.Repositories;
 using ExcursionSaaS.Domain.Entities;
+using ExcursionSaaS.Domain.Enums.AuditLogs;
 using ExcursionSaaS.Domain.Enums.Users;
 using Microsoft.EntityFrameworkCore;
 using MySqlConnector;
@@ -91,9 +92,17 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories
             .Select(u => (int?)u.SessionVersion)
             .FirstOrDefaultAsync();
 
+        public Task<int?> GetActiveSessionVersionAsync(int id) => _appDbContext.Users
+            .Where(u => u.Id == id && u.DeactivatedAt == null)
+            .Select(u => (int?)u.SessionVersion)
+            .FirstOrDefaultAsync();
+
+        public Task<int> CountAuditedAsync(int userId, AuditAction action, DateTime since) =>
+            _appDbContext.AuditLogs.CountAsync(a => a.UserId == userId && a.Action == action && a.Timestamp > since);
+
         public async Task<(List<AccountWithoutMfaDTO> Items, int TotalCount)> GetWithoutMfaAsync(IReadOnlyCollection<Roles> exemptRoles, int page, int pageSize)
         {
-            var query = _appDbContext.Users.Where(u => u.MfaEnabledAt == null && !exemptRoles.Contains(u.Role));
+            var query = _appDbContext.Users.Where(u => u.MfaEnabledAt == null && u.DeactivatedAt == null && !exemptRoles.Contains(u.Role));
             var totalCount = await query.CountAsync();
             var items = await query
                 .OrderBy(u => u.Username)

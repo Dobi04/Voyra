@@ -14,32 +14,6 @@ public class OrganisationRoleApiTests(ApiFactory api) : GoogleTestBase(api)
     private const HttpStatusCode Forbidden = HttpStatusCode.Forbidden;
 
     #region Steps
-    private async Task<(User User, Browser Browser)> SignInNew(bool hasMfa = false, Roles role = Roles.User)
-    {
-        var (client, user) = await Api.SignInAsync(role);
-        if (hasMfa) await SetMfa(user, true);
-        var browser = new Browser(Api);
-        browser.Cookies["authToken"] = client.DefaultRequestHeaders.GetValues("Cookie").Single()["authToken=".Length..];
-        return (user, browser);
-    }
-
-    private Task SetMfa(User user, bool isOn) => Api.WithDbAsync(db =>
-        db.Users.Where(u => u.Id == user.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.MfaEnabledAt, isOn ? DateTime.UtcNow : null)));
-
-    private async Task<int> CreateOrganisation(User owner, string visibility = "Public", params (User User, OrganisationMemberRole Role)[] members)
-    {
-        var organisation = new Organisation
-        {
-            OrganisationName = "Tours", OrganisationDescription = "About", OwnerId = owner.Id, Type = "Hiking",
-            Visibility = Enum.Parse<OrganisationVisibility>(visibility), SubscriptionType = OrganisationSubscriptionType.Paid, MonthlyPrice = 10,
-            Members = [new OrganisationMember { MemberId = owner.Id, Role = OrganisationMemberRole.Owner }]
-        };
-        foreach (var (user, role) in members)
-            organisation.Members.Add(new OrganisationMember { MemberId = user.Id, Role = role });
-        await Api.WithDbAsync(async db => { db.Organisations.Add(organisation); await db.SaveChangesAsync(); });
-        return organisation.Id;
-    }
-
     private static object Body(string name = "Renamed", string visibility = "Public", string plan = "Paid", decimal? monthlyPrice = 10) => new
     {
         organisationName = name, organisationDescription = "About", organisationLogo = "", visibility, type = "Hiking", subscriptionType = plan, monthlyPrice
@@ -52,9 +26,6 @@ public class OrganisationRoleApiTests(ApiFactory api) : GoogleTestBase(api)
     private static Task<HttpResponseMessage> GetRoles(Browser browser, int id) => browser.Get($"/api/Organisation/{id}/assignable-roles");
     private static Task<HttpResponseMessage> SetRole(Browser browser, int id, User member, object? role) =>
         browser.Send(HttpMethod.Put, $"/api/Organisation/{id}/members/{member.Id}/role", new { role });
-
-    private Task<OrganisationMemberRole> RoleOf(int id, User user) =>
-        Query(db => db.OrganisationMembers.Where(m => m.OrganisationId == id && m.MemberId == user.Id).Select(m => m.Role).SingleAsync());
 
     private Task<List<AuditLog>> RoleAudit(int id) => Query(db => db.AuditLogs
         .Where(a => a.EntityName == "Organisation" && a.EntityId == id.ToString() && a.Action == AuditAction.OrganisationRoleChanged).ToListAsync());

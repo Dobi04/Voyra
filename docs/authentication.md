@@ -50,7 +50,7 @@ The API puts a JWT in the `authToken` cookie, which is `HttpOnly`, `Secure` and
   keep `Jwt:ExpirationMinutes` short.
 - Every token contains the user's `SessionVersion`. The API compares it with the database on each request with
   a token, so increasing the number signs the user out everywhere. This costs one short query per request.
-  Tokens issued before this check existed are refused.
+  Tokens issued before this check existed are refused. The same query refuses a [deleted account](account-deletion.md).
   It is a concurrency token: if a password reset and another change overlap, the reset still ends every session.
 - The role is stored in the token. A role changed directly in the database applies only after
   the user signs in again.
@@ -113,6 +113,7 @@ An account is found by `sub`, the permanent Google ID, which is unique in the da
 | Google account | Result |
 | --- | --- |
 | Connected to an account | Signed in, or asked for the second step when MFA is on |
+| Connected to a deleted account | Asked whether to [restore it](account-deletion.md#restoring), after the second step when MFA is on |
 | Unknown, and its email is not in use | Chooses a username, then gets a `User` account with a verified email |
 | Unknown, and its email belongs to an account with a password | Enters that password once, and the second step when MFA is on. Then Google is connected |
 | Unknown, and its email belongs to an account with another Google account | Refused |
@@ -192,6 +193,9 @@ Google replaces only the password in step 1. The second step is the same.
 Between the steps, the `mfaToken` cookie proves that the password or the Google sign-in was correct. It is valid for 5 minutes and is sent
 only to `/api/Auth`. It has its own signing key and audience, so no endpoint accepts it as a session, and a session is
 not accepted in its place. It contains `SessionVersion`, so a password reset cancels it.
+
+If the account is deleted, the login ends with a question instead of a session: see
+[Restoring](account-deletion.md#restoring).
 
 The audit log records `Login` only after the second step, and `MfaFailed` for each refused one.
 
@@ -301,6 +305,7 @@ Sign in again afterwards. Manual SQL is not recorded in the audit log.
 - Login verifies a dummy BCrypt hash for unknown users, so response times are similar.
 - Login returns the same message for an unknown user, for a wrong password and for an account without a password.
 - After the return from Google, the message can show that an account exists. Only the owner of that email sees it.
+- A [deleted account](account-deletion.md#restoring) shows that it waits for deletion only after a correct login.
 
 Keep these properties when changing messages or the order of checks.
 

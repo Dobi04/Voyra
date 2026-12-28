@@ -2,6 +2,7 @@ using ExcursionSaaS.Application.DTOs.AuthDTOs;
 using ExcursionSaaS.Application.DTOs.GoogleDTOs;
 using ExcursionSaaS.Application.Exceptions;
 using ExcursionSaaS.Application.Interfaces;
+using ExcursionSaaS.Application.Interfaces.Accounts;
 using ExcursionSaaS.Application.Interfaces.Authentication;
 using ExcursionSaaS.Application.Interfaces.Repositories;
 using ExcursionSaaS.Application.Interfaces.Security;
@@ -26,6 +27,7 @@ public class GoogleSignInService : IGoogleSignInService
     public const string OtherGoogleAccountMessage = "The account with this email address is connected to another Google account. Sign in with that one, or with your password if you have one.";
     public const string AccountEmailNotVerifiedMessage = "The account with this email address has not been verified, so Google cannot be connected to it.";
     public const string WrongGoogleAccountMessage = "This is not the Google account that is connected to your account. Please choose the right one.";
+    public const string BeingDeletedMessage = "This account is being deleted permanently and can no longer be restored. You can register again soon.";
     public const string AccountExistsMessage = "An account with this email address already exists. Please start again.";
     public const string WrongPasswordMessage = "The password is wrong.";
 
@@ -43,6 +45,8 @@ public class GoogleSignInService : IGoogleSignInService
     private readonly IGoogleLinker _linker;
     private readonly IAuditLogRepository _auditLogRepository;
     private readonly ICurrentUserService _currentUserService;
+    private readonly IAccountRestoreService _restoreService;
+    private readonly TimeProvider _time;
 
     public GoogleSignInService(
         IGoogleIdentityProvider google,
@@ -55,7 +59,9 @@ public class GoogleSignInService : IGoogleSignInService
         IMfaTokenService mfaTokenService,
         IGoogleLinker linker,
         IAuditLogRepository auditLogRepository,
-        ICurrentUserService currentUserService)
+        ICurrentUserService currentUserService,
+        IAccountRestoreService restoreService,
+        TimeProvider time)
     {
         _google = google;
         _ticketProtector = ticketProtector;
@@ -68,6 +74,8 @@ public class GoogleSignInService : IGoogleSignInService
         _linker = linker;
         _auditLogRepository = auditLogRepository;
         _currentUserService = currentUserService;
+        _restoreService = restoreService;
+        _time = time;
     }
     #endregion
 
@@ -113,9 +121,14 @@ public class GoogleSignInService : IGoogleSignInService
         var user = await _userRepository.FindByGoogleSubjectAsync(identity.Subject);
         if (user != null)
         {
+            if (AccountDeletionPolicy.IsPastDue(user, _time.Now()))
+                return Fail(flow.ReturnPath, BeingDeletedMessage);
+
             // Google replaces only the password. Recorded as a sign-in only after the second step.
             if (user.MfaEnabledAt != null)
                 return Next(GoogleStepTicket.Create(GoogleStep.MfaRequired, flow.ReturnPath)) with { MfaToken = _mfaTokenService.Generate(user, isGoogle: true) };
+            if (user.DeactivatedAt != null)
+                return Next(GoogleStepTicket.Create(GoogleStep.RestoreRequired, flow.ReturnPath)) with { RestoreToken = _restoreService.CreateToken(user) };
 
             await WriteAuditAsync(user, AuditAction.Login);
             return Next(GoogleStepTicket.Create(GoogleStep.SignedIn, flow.ReturnPath)) with { SessionToken = _jwtTokenGenerator.GenerateToken(user) };
@@ -125,6 +138,9 @@ public class GoogleSignInService : IGoogleSignInService
         if (userWithEmail == null)
             return Next(GoogleStepTicket.Create(GoogleStep.ChooseUsername, flow.ReturnPath) with { Identity = identity });
 
+        // Only the owner of this email address sees the message.
+        if (AccountDeletionPolicy.IsPastDue(userWithEmail, _time.Now()))
+            return Fail(flow.ReturnPath, BeingDeletedMessage);
         if (userWithEmail.GoogleSubject != null)
         {
             await WriteAuditAsync(userWithEmail, AuditAction.LoginFailed, "OtherGoogleAccount");
@@ -263,7 +279,8 @@ public class GoogleSignInService : IGoogleSignInService
     {
         var step = ReadStep(stepValue, GoogleStep.EnterPassword);
         var user = await _userRepository.FindByIdAsync(step.UserId!.Value);
-        if (user?.PasswordHash == null || user.SessionVersion != step.SessionVersion || user.GoogleSubject != null)
+        if (user?.PasswordHash == null || user.SessionVersion != step.SessionVersion || user.GoogleSubject != null
+            || AccountDeletionPolicy.IsPastDue(user, _time.Now()))
             throw new InvalidOperationException(ExpiredMessage);
 
         // Counted before the password is checked, so simultaneous requests cannot exceed the limit.
@@ -289,6 +306,10 @@ public class GoogleSignInService : IGoogleSignInService
                 MfaRequired = true,
                 MfaToken = _mfaTokenService.Generate(user, isGoogle: true, googleSubjectToConnect: step.Identity!.Subject)
             };
+
+        // Google is not connected to a deleted account. The user can do that after restoring it.
+        if (user.DeactivatedAt != null)
+            return new AuthResponseDTO { RestoreRequired = true, RestoreToken = _restoreService.CreateToken(user) };
 
         await _linker.ConnectAsync(user, step.Identity!.Subject);
         await WriteAuditAsync(user, AuditAction.Login);

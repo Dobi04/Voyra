@@ -1,6 +1,7 @@
 using ExcursionSaaS.Application.DTOs.OrganisationDTOs;
 using ExcursionSaaS.Application.Interfaces;
 using ExcursionSaaS.Application.Interfaces.Communication;
+using ExcursionSaaS.Application.Interfaces.Organisations;
 using ExcursionSaaS.Application.Interfaces.Repositories;
 using ExcursionSaaS.Application.Services;
 using ExcursionSaaS.Domain.Entities;
@@ -21,6 +22,7 @@ public class OrganisationServiceTests
     private readonly IUserMfaRepository _mfa = Substitute.For<IUserMfaRepository>();
     private readonly IAuditLogRepository _audit = Substitute.For<IAuditLogRepository>();
     private readonly IEmailQueue _emails = Substitute.For<IEmailQueue>();
+    private readonly IOwnershipRepository _ownership = Substitute.For<IOwnershipRepository>();
     private readonly List<int> _usersWithMfa = [];
     private readonly OrganisationService _service;
 
@@ -28,13 +30,16 @@ public class OrganisationServiceTests
     {
         _organisations.ExecuteWithUserLockAsync(Arg.Any<int>(), Arg.Any<Func<Task>>()).Returns(call => call.Arg<Func<Task>>()());
         _organisations.ExecuteWithOrganisationLockAsync(Arg.Any<int>(), Arg.Any<int?>(), Arg.Any<Func<Task>>()).Returns(call => call.Arg<Func<Task>>()());
+        _ownership.ExecuteWithLocksAsync(Arg.Any<Func<Task<RowLocks>>>(), Arg.Any<Func<Task<List<QueuedEmail>>>>()).Returns(call => call.Arg<Func<Task<List<QueuedEmail>>>>()());
+        _ownership.FindPendingOfferAsync(Arg.Any<int>()).Returns((OwnershipOffer?)null);
         _mfa.FindUsersWithoutMfaAsync(Arg.Any<IReadOnlyCollection<int>>()).Returns(call => call.Arg<IReadOnlyCollection<int>>().Except(_usersWithMfa).ToList());
         _users.FindByIdAsync(Arg.Any<int>()).Returns(call => new User
         {
             Id = call.Arg<int>(), Username = $"user{call.Arg<int>()}", Name = "Ana", Email = $"user{call.Arg<int>()}@example.test",
             MfaEnabledAt = _usersWithMfa.Contains(call.Arg<int>()) ? DateTime.UtcNow : null
         });
-        _service = new OrganisationService(_organisations, _notifications, _users, _mfa, _audit, Substitute.For<ICurrentUserService>(), _emails);
+        _service = new OrganisationService(_organisations, _notifications, _users, _mfa, _audit, Substitute.For<ICurrentUserService>(), _emails,
+            _ownership, Substitute.For<IOwnershipTransferProcess>(), Substitute.For<IAppLinks>());
     }
 
     private Organisation AddOrganisation(Action<Organisation>? change = null)

@@ -9,6 +9,7 @@ const details = {
   id: 5, organisationName: 'Blue  Tours', organisationLogo: '/api/uploads/logos/old.png', organisationDescription: 'About us', ownerId: 1,
   isMember: false, myRole: null as string | null, isWaitingForMfa: false, ownerUsername: 'olga', visibility: 'Public', status: 'Active', type: 'Hiking',
   subscriptionType: 'Free', monthlyPrice: null, yearlyPrice: null, membersCount: 3, averageRating: 4.5, ratingsCount: 7,
+  isSuspended: false, suspendedUntil: null,
   latitude: 44.8, longitude: 20.4, createdAt: '2026-09-05T10:00:00Z',
 };
 const members = [
@@ -122,6 +123,24 @@ describe('what each role sees', () => {
     vi.spyOn(apiClient, 'get').mockRejectedValue(apiError(404, { message: 'Organisation not found' }));
     renderPage(<OrganisationDetailsPage />, '/organisations/:id', '/organisations/5');
     expect(await screen.findByRole('alert')).toHaveTextContent('Organisation not found');
+  });
+});
+
+describe('a suspended organisation', () => {
+  const suspended = { isSuspended: true, suspendedUntil: '2027-01-26T12:00:00Z', ownerId: null, ownerUsername: null };
+
+  it.each(['Manager', 'Participant'])('is read-only for a %s, who can only leave', async (role) => {
+    server.members = members.slice(1);
+    await openAs(role, { ...suspended, isWaitingForMfa: role === 'Manager' });
+    expect(screen.getByRole('status')).toHaveTextContent('suspended until it gets a new owner');
+    expect(screen.getByRole('status')).toHaveTextContent('Jan 26, 2027');
+    expect(screen.getByText('The ownership is being transferred')).toBeInTheDocument();
+    expect(await screen.findByText('petar')).toBeInTheDocument();
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Leave organisation']);
+    expect(screen.queryByRole('link', { name: /two-factor/ })).not.toBeInTheDocument();
+
+    await click('Leave organisation');
+    expect(dialog().getByText(/You will not be able to see it or join again while it is suspended/)).toBeInTheDocument();
   });
 });
 

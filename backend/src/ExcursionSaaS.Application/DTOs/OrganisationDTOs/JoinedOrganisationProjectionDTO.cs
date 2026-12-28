@@ -14,6 +14,7 @@ namespace ExcursionSaaS.Application.DTOs.OrganisationDTOs
         public MemberSubscriptionStatus PaymentStatus { get; set; }
         public OrganisationMemberRole Role { get; set; }
         public DateTime JoinedAt { get; set; }
+        public DateTime? SuspendedUntil { get; set; }
         public int MemberCount { get; set; }
     }
 }

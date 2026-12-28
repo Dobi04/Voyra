@@ -25,6 +25,7 @@ public class PasswordResetService : IPasswordResetService
     private readonly IEmailQueue _emailQueue;
     private readonly IAuditLogRepository _auditLogRepository;
     private readonly ICurrentUserService _currentUserService;
+    private readonly TimeProvider _time;
 
     public PasswordResetService(
         IUserRepository userRepository,
@@ -33,7 +34,8 @@ public class PasswordResetService : IPasswordResetService
         IPasswordHasher passwordHasher,
         IEmailQueue emailQueue,
         IAuditLogRepository auditLogRepository,
-        ICurrentUserService currentUserService)
+        ICurrentUserService currentUserService,
+        TimeProvider time)
     {
         _userRepository = userRepository;
         _codeService = codeService;
@@ -42,6 +44,7 @@ public class PasswordResetService : IPasswordResetService
         _emailQueue = emailQueue;
         _auditLogRepository = auditLogRepository;
         _currentUserService = currentUserService;
+        _time = time;
     }
     #endregion
 
@@ -51,7 +54,7 @@ public class PasswordResetService : IPasswordResetService
         var response = new MessageResponseDTO { Message = RequestedMessage };
 
         // Runs for unknown emails too. Otherwise the response time would reveal accounts.
-        var user = await _userRepository.FindByEmailAsync(dto.Email);
+        var user = await FindUserAsync(dto.Email);
         var code = await _codeService.IssueAsync(user, UserCodePurpose.PasswordReset);
         if (user == null || code == null)
             return response;
@@ -65,7 +68,7 @@ public class PasswordResetService : IPasswordResetService
 
     public async Task<MessageResponseDTO> ResetAsync(ResetPasswordDTO dto)
     {
-        var user = await _userRepository.FindByEmailAsync(dto.Email);
+        var user = await FindUserAsync(dto.Email);
         if (!await _codeService.TryUseAsync(user, UserCodePurpose.PasswordReset, dto.Code))
             throw new InvalidOperationException(InvalidCodeMessage);
 
@@ -89,5 +92,9 @@ public class PasswordResetService : IPasswordResetService
 
         return new MessageResponseDTO { Message = "Your password has been changed. You can log in with it now." };
     }
+
+    /// <summary>A deleted account can still reset its password, and stays deleted. After its last day it counts as unknown.</summary>
+    private async Task<User?> FindUserAsync(string email) =>
+        await _userRepository.FindByEmailAsync(email) is { } user && !AccountDeletionPolicy.IsPastDue(user, _time.Now()) ? user : null;
     #endregion
 }

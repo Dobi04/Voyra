@@ -21,6 +21,8 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations
 
             builder.HasIndex(auditLog => new { auditLog.EntityName, auditLog.EntityId });
             builder.HasIndex(auditLog => auditLog.Timestamp);
+            // Finds everything a person did, when their account is deleted permanently.
+            builder.HasIndex(auditLog => auditLog.UserId);
         }
     }
 }

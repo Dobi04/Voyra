@@ -10,6 +10,8 @@ namespace ExcursionSaaS.Application.DTOs.GoogleDTOs
         Error,
         SignedIn,
         MfaRequired,
+        /// <summary>The account is deleted, and the user can restore it.</summary>
+        RestoreRequired,
         ChooseUsername,
         EnterPassword,
         /// <summary>A signed-in user wants to connect this Google account, and must confirm their identity.</summary>

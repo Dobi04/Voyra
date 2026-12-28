@@ -70,6 +70,8 @@ namespace ExcursionSaaS.API.Controllers
                 AuthCookies.SetSession(Response, _configuration, result.SessionToken);
             if (result.MfaToken != null)
                 AuthCookies.SetMfa(Response, result.MfaToken);
+            if (result.RestoreToken != null)
+                AuthCookies.SetRestore(Response, result.RestoreToken);
             if (result.Proof != null)
                 AuthCookies.SetGoogleProof(Response, result.Proof);
 
@@ -102,6 +104,8 @@ namespace ExcursionSaaS.API.Controllers
                 AuthCookies.ClearGoogleStep(Response);
                 if (result.MfaRequired)
                     AuthCookies.SetMfa(Response, result.MfaToken);
+                else if (result.RestoreRequired)
+                    AuthCookies.SetRestore(Response, result.RestoreToken);
                 else
                     AuthCookies.SetSession(Response, _configuration, result.Token);
 

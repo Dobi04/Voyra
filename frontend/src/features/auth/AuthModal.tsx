@@ -6,6 +6,8 @@ import lightLogo from '../../assets/voyra-logo-light.jpg';
 import GoogleSignInSection from './google/GoogleSignInSection';
 import MfaLoginForm from './MfaLoginForm';
 import PasswordResetForm from './PasswordResetForm';
+import RestoreAccountForm from './RestoreAccountForm';
+import type { SignedInUser } from '../../api/auth';
 
 type AuthMode = 'signin' | 'login';
 
@@ -17,7 +19,7 @@ type AuthModalProps = {
   onModeChange: (mode: AuthMode) => void;
   onAuthSuccess?: () => void;
 };
-type Step = 'form' | 'verify' | 'success' | 'reset' | 'mfa';
+type Step = 'form' | 'verify' | 'success' | 'reset' | 'mfa' | 'restore';
 
 export default function AuthModal({ isOpen, mode, isDark, onClose, onModeChange, onAuthSuccess }: AuthModalProps) {
   const [form, setForm] = useState({
@@ -122,9 +124,9 @@ export default function AuthModal({ isOpen, mode, isDark, onClose, onModeChange,
       };
 
       const response = await apiClient.post('/api/Auth/login', payload);
-      if (response.data.mfaRequired) {
+      if (response.data.mfaRequired || response.data.restoreRequired) {
         setForm((current) => ({ ...current, password: '' }));
-        setStep('mfa');
+        setStep(response.data.mfaRequired ? 'mfa' : 'restore');
         return;
       }
       localStorage.setItem('username', response.data.username || form.username);
@@ -199,6 +201,17 @@ export default function AuthModal({ isOpen, mode, isDark, onClose, onModeChange,
     setError('');
     setSuccess(message);
     setStep(nextStep);
+  };
+
+  const returnToForm = (message: string) => {
+    openStep('form');
+    setError(message);
+  };
+
+  const finishLogin = (user: SignedInUser) => {
+    localStorage.setItem('username', user.username);
+    localStorage.setItem('role', user.role);
+    onAuthSuccess?.();
   };
 
   return (
@@ -345,17 +358,13 @@ export default function AuthModal({ isOpen, mode, isDark, onClose, onModeChange,
         {step === 'mfa' && (
           <MfaLoginForm
             isDark={isDark}
-            onBack={(message) => {
-              openStep('form');
-              setError(message);
-            }}
-            onSignedIn={(user) => {
-              localStorage.setItem('username', user.username);
-              localStorage.setItem('role', user.role);
-              onAuthSuccess?.();
-            }}
+            onBack={returnToForm}
+            onSignedIn={finishLogin}
+            onRestoreRequired={() => openStep('restore')}
           />
         )}
+
+        {step === 'restore' && <RestoreAccountForm isDark={isDark} onBack={returnToForm} onSignedIn={finishLogin} />}
 
         {step === 'verify' && (
           <div className="mt-4 text-center">

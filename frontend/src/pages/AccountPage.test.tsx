@@ -48,6 +48,11 @@ describe('AccountPage', () => {
     expect(await screen.findByRole('link', { name: link })).toHaveAttribute('href', '/account/google');
   });
 
+  it('links to deleting the account', async () => {
+    await open();
+    expect(screen.getByRole('link', { name: 'Delete account' })).toHaveAttribute('href', '/account/delete');
+  });
+
   it('hides Google when it is not configured', async () => {
     await open();
     expect(await screen.findByText('Off')).toBeInTheDocument();

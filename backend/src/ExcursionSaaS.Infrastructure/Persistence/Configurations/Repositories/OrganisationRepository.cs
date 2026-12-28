@@ -1,5 +1,6 @@
 ﻿using ExcursionSaaS.Application.DTOs.OrganisationDTOs;
 using ExcursionSaaS.Application.Interfaces.Repositories;
+using ExcursionSaaS.Application.Services;
 using ExcursionSaaS.Domain.Entities;
 using ExcursionSaaS.Domain.Enums.Organisations;
 using Microsoft.EntityFrameworkCore;
@@ -19,7 +20,7 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories
             OrganisationDescription = organisation.OrganisationDescription,
             Visibility = organisation.Visibility,
             Type = organisation.Type,
-            MembersCount = organisation.Members.Count(),
+            MembersCount = organisation.Members.Count(m => m.Member.DeactivatedAt == null),
             AverageRating = organisation.AverageRating,
             RatingsCount = organisation.RatingsCount
         };
@@ -56,7 +57,8 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories
                     PaymentStatus = m.PaymentStatus,
                     Role = m.Role,
                     JoinedAt = m.JoinedAt,
-                    MemberCount = m.Organisation.Members.Count()
+                    SuspendedUntil = m.Organisation.Owner.DeletionDueAt,
+                    MemberCount = m.Organisation.Members.Count(other => other.Member.DeactivatedAt == null)
                 })
                 .ToListAsync();
         }
@@ -85,6 +87,9 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories
             return organisation;
         }
 
+        public Task<int> CountActiveMembersAsync(int organisationId) =>
+            _appDbContext.OrganisationMembers.CountAsync(m => m.OrganisationId == organisationId && m.Member.DeactivatedAt == null);
+
         public Task<OrganisationAccessProjectionDTO?> GetAccessAsync(int organisationId, int userId)
         {
             return _appDbContext.Organisations
@@ -95,6 +100,7 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories
                     OwnerId = o.OwnerId,
                     Visibility = o.Visibility,
                     Status = o.Status,
+                    IsSuspended = o.Owner.DeactivatedAt != null,
                     HasMembership = o.Members.Any(m => m.MemberId == userId)
                 })
                 .FirstOrDefaultAsync();
@@ -104,7 +110,7 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories
         {
             var query = _appDbContext.OrganisationMembers
                 .AsNoTracking()
-                .Where(m => m.OrganisationId == organisationId);
+                .Where(m => m.OrganisationId == organisationId && m.Member.DeactivatedAt == null);
 
             var totalCount = await query.CountAsync();
 
@@ -149,6 +155,7 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories
         {
             var query = _appDbContext.Organisations
                 .AsNoTracking()
+                .Where(OrganisationSuspension.IsNotSuspended)
                 .Where(o => o.Visibility == OrganisationVisibility.Public
                     && o.Status == OrganisationStatus.Active)
                 .AsQueryable();
@@ -168,6 +175,7 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories
         {
             var coordinates = _appDbContext.Organisations
                 .AsNoTracking()
+                .Where(OrganisationSuspension.IsNotSuspended)
                 .Where(o => o.Visibility == OrganisationVisibility.Public
                          && o.Status == OrganisationStatus.Active
                          && o.Latitude != null && o.Longitude != null)
@@ -179,7 +187,7 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories
                     o.OrganisationDescription,
                     o.Visibility,
                     o.Type,
-                    MembersCount = o.Members.Count(),
+                    MembersCount = o.Members.Count(m => m.Member.DeactivatedAt == null),
                     o.AverageRating,
                     o.RatingsCount,
                     Latitude = o.Latitude!.Value,
@@ -221,9 +229,10 @@ namespace ExcursionSaaS.Infrastructure.Persistence.Configurations.Repositories
         {
             return _appDbContext.Organisations
                 .AsNoTracking()
+                .Where(OrganisationSuspension.IsNotSuspended)
                 .Where(o => o.Visibility == OrganisationVisibility.Public
                          && o.Status == OrganisationStatus.Active)
-                .OrderByDescending(o => o.Members.Count())
+                .OrderByDescending(o => o.Members.Count(m => m.Member.DeactivatedAt == null))
                 .ThenByDescending(o => o.AverageRating)
                 .Take(count)
                 .Select(SummaryProjection)

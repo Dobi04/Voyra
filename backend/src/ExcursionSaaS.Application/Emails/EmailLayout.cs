@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 
 namespace ExcursionSaaS.Application.Emails;
@@ -9,10 +10,11 @@ namespace ExcursionSaaS.Application.Emails;
 /// </summary>
 internal static class EmailLayout
 {
-    public static string Build(string subject, string preview, string title, string name, string intro, string note, string footer, string? code = null)
+    public static string Build(string subject, string preview, string title, string name, string intro, string note, string footer, string? code = null, EmailButton? button = null)
     {
         var safeName = WebUtility.HtmlEncode(name);
         var codeRow = code == null ? string.Empty : BuildCodeRow(WebUtility.HtmlEncode(code));
+        var buttonRow = button?.Url == null ? string.Empty : BuildButtonRow(WebUtility.HtmlEncode(button.Url), button.Label);
 
         return $$"""
             <!DOCTYPE html>
@@ -46,6 +48,7 @@ internal static class EmailLayout
                         </td>
                       </tr>
                       {{codeRow}}
+                      {{buttonRow}}
                       <tr>
                         <td style="padding:12px 32px 32px;font-size:14px;line-height:22px;color:#515B66;">
                           {{note}}
@@ -68,6 +71,20 @@ internal static class EmailLayout
     public static string CodeNote(int validityMinutes) =>
         $"The code is valid for <span style=\"font-weight:700;color:#2B3036;\">{validityMinutes} minutes</span>. Do not share it with anyone.";
 
+    /// <summary>Dates in emails say that they are in UTC, because the time zone of the reader is not known.</summary>
+    public static string Date(DateTime value) => value.ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
+
+    /// <inheritdoc cref="Date"/>
+    public static string DateAndTime(DateTime value) => value.ToString("d MMMM yyyy 'at' HH:mm 'UTC'", CultureInfo.InvariantCulture);
+
+    private static string BuildButtonRow(string safeUrl, string label) => $$"""
+            <tr>
+              <td align="center" style="padding:16px 32px;">
+                <a href="{{safeUrl}}" style="display:inline-block;padding:14px 28px;background-color:#BD4E0B;border-radius:14px;color:#FFFFFF;font-size:16px;line-height:20px;font-weight:700;text-decoration:none;">{{label}}</a>
+              </td>
+            </tr>
+            """;
+
     private static string BuildCodeRow(string safeCode) => $$"""
             <tr>
               <td style="padding:20px 32px;">
@@ -82,3 +99,6 @@ internal static class EmailLayout
             </tr>
             """;
 }
+
+/// <summary>A link to the application. It only opens a page and never changes anything. Without an address it is left out.</summary>
+internal sealed record EmailButton(string? Url, string Label);

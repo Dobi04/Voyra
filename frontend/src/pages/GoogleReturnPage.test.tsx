@@ -41,6 +41,26 @@ describe('GoogleReturnPage', () => {
     window.removeEventListener('auth:changed', changed);
   });
 
+  it.each(['RestoreRequired', 'EnterPassword', 'MfaRequired'])('offers to restore a deleted account (%s)', async (step) => {
+    const post = open({ step, username: 'ana', deletionDate: '2027-01-26T12:00:00Z' });
+    if (step === 'EnterPassword') {
+      await userEvent.type(await screen.findByLabelText('Voyra password'), 'password1');
+      post.mockResolvedValueOnce({ data: { restoreRequired: true } });
+      await click('Connect and sign in');
+    } else if (step === 'MfaRequired') {
+      await userEvent.type(await screen.findByLabelText('Authenticator code'), '123456');
+      post.mockResolvedValueOnce({ data: { restoreRequired: true } });
+      await click('Continue');
+    }
+    const restore = await screen.findByRole('button', { name: 'Restore account' });
+    expect({ ...localStorage }).toEqual({});
+
+    post.mockResolvedValueOnce({ data: { username: 'ana', role: 'User' } });
+    await userEvent.click(restore);
+    expect(await screen.findByText(/Opened \/organisations/)).toBeInTheDocument();
+    expect({ ...localStorage }).toEqual({ username: 'ana', role: 'User' });
+  });
+
   it('does not show a session that the API does not confirm', async () => {
     open({ step: 'SignedIn' }, { username: null, role: null });
     expect(await screen.findByRole('alert')).toHaveTextContent('could not be finished');

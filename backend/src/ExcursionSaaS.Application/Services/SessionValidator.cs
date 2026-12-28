@@ -15,5 +15,5 @@ public class SessionValidator : ISessionValidator
     public async Task<bool> IsValidAsync(string? userId, string? sessionVersion) =>
         int.TryParse(userId, out var id)
         && int.TryParse(sessionVersion, out var version)
-        && await _userRepository.GetSessionVersionAsync(id) == version;
+        && await _userRepository.GetActiveSessionVersionAsync(id) == version;
 }

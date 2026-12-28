@@ -1,5 +1,6 @@
 using ExcursionSaaS.Application.Interfaces.Communication;
 using ExcursionSaaS.Application.Interfaces.Security;
+using ExcursionSaaS.Application.Services;
 using ExcursionSaaS.Domain.Entities;
 using ExcursionSaaS.Domain.Enums.Users;
 using ExcursionSaaS.Infrastructure.Maintenance;
@@ -180,13 +181,15 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         return client;
     }
 
-    public async Task<(HttpClient Client, User User)> SignInAsync(Roles role)
+    /// <summary>By default an administrator has MFA, because without it they could only set it up.</summary>
+    public async Task<(HttpClient Client, User User)> SignInAsync(Roles role, bool? hasMfa = null)
     {
         var name = $"u{Guid.NewGuid():N}"[..20];
         var user = new User
         {
             Name = "Test", Surname = "User", Username = name, Email = $"{name}@example.test",
-            PasswordHash = "unused", Role = role, isEmailVerified = true
+            PasswordHash = "unused", Role = role, isEmailVerified = true,
+            MfaEnabledAt = hasMfa ?? MfaPolicy.IsRequired(role) ? DateTime.UtcNow : null
         };
         await WithDbAsync(async db => { db.Users.Add(user); await db.SaveChangesAsync(); });
 

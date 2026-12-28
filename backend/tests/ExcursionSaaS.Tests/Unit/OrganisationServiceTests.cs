@@ -23,7 +23,7 @@ public class OrganisationServiceTests
     private readonly IAuditLogRepository _audit = Substitute.For<IAuditLogRepository>();
     private readonly IEmailQueue _emails = Substitute.For<IEmailQueue>();
     private readonly IOwnershipRepository _ownership = Substitute.For<IOwnershipRepository>();
-    private readonly List<int> _usersWithMfa = [];
+    private readonly List<int> _usersWithMfa = [OwnerId, AdminId];
     private readonly OrganisationService _service;
 
     public OrganisationServiceTests()
@@ -99,6 +99,7 @@ public class OrganisationServiceTests
     [MemberData(nameof(ManagementActions))]
     public async Task Management_is_allowed_to_the_owner_and_admins(string action)
     {
+        _usersWithMfa.Add(MemberId); // The new owner needs it.
         AddOrganisation();
         await Run(action, OwnerId, Roles.User);
         AddOrganisation();
@@ -334,6 +335,7 @@ public class OrganisationServiceTests
                 o.Members.Add(new OrganisationMember { MemberId = OtherId, Role = Enum.Parse<OrganisationMemberRole>(who.Split(' ')[0]) });
         });
         if (who == "Manager with MFA") _usersWithMfa.Add(OtherId);
+        if (action == "transfer") _usersWithMfa.Add(MemberId); // The new owner needs it.
         var requesterRole = who == "Admin" ? Roles.Admin : Roles.User;
 
         var details = UpdateDto();
@@ -545,6 +547,7 @@ public class OrganisationServiceTests
     public async Task Transfer_swaps_owner_and_participant_roles()
     {
         var organisation = AddOrganisation();
+        _usersWithMfa.Add(MemberId);
 
         await _service.TransferOwnershipAsync(OrganisationId, OwnerId, Roles.User, MemberId);
 

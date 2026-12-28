@@ -155,8 +155,10 @@ public class MfaSecurityTests
     [Fact]
     public void Every_role_requires_mfa_unless_it_is_exempt()
     {
-        Assert.True(MfaPolicy.IsRequired(Roles.Admin));
-        Assert.False(MfaPolicy.IsRequired(Roles.User));
+        // Written by hand: a new role fails here until someone decides whether it needs MFA.
+        var expected = new Dictionary<Roles, bool> { [Roles.Admin] = true, [Roles.User] = false };
+
+        Assert.Equal(expected, Enum.GetValues<Roles>().ToDictionary(role => role, MfaPolicy.IsRequired));
         Assert.True(MfaPolicy.IsRequired((Roles)999)); // A role added later, without a decision.
     }
 

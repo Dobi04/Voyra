@@ -47,7 +47,7 @@ public class RemoveGlobalOwnerRoleMigrationTests
             // Only the session version refuses the old token: the same one with the current version works.
             var currentVersion = api.CreateApiClient();
             currentVersion.DefaultRequestHeaders.Add("Cookie", $"authToken={OldOwnerToken(api, sessionVersion: 1)}");
-            Assert.Equal("Owner", await CurrentRole(currentVersion));
+            Assert.Equal("User", await CurrentRole(currentVersion)); // From the database, not from the token.
 
             // The old token is refused as signed out. It must not fail with 500 on the unknown role.
             Assert.Null(await CurrentRole(oldSession));
@@ -57,6 +57,7 @@ public class RemoveGlobalOwnerRoleMigrationTests
             var client = api.CreateApiClient();
             (await client.PostAsJsonAsync("/api/Auth/login", new { username = "old-owner", password = "password1" })).EnsureSuccessStatusCode();
             Assert.Equal("User", await CurrentRole(client));
+            await api.WithDbAsync(db => db.Users.Where(u => u.Id == OwnerId).ExecuteUpdateAsync(s => s.SetProperty(u => u.MfaEnabledAt, DateTime.UtcNow)));
             Assert.Equal(1, (await client.GetFromJsonAsync<JsonElement>("/api/Organisation/owned")).GetArrayLength());
 
             await Migrate(api, Previous);

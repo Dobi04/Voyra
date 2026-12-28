@@ -26,7 +26,7 @@ public class MfaApiTests(ApiFactory api)
 
     private async Task<User> CreateUser(Roles role = Roles.User)
     {
-        var (client, user) = await api.SignInAsync(role);
+        var (client, user) = await api.SignInAsync(role, hasMfa: false);
         client.Dispose();
         using var scope = api.Services.CreateScope();
         var hash = scope.ServiceProvider.GetRequiredService<IPasswordHasher>().Hash(Password);

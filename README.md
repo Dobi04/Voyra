@@ -14,7 +14,7 @@ The code uses the project's original name, `ExcursionSaaS`, for namespaces and p
 | Registration with a 6-digit email code, login, logout | Implemented |
 | Password reset with an emailed code | Implemented |
 | Sign-in and registration with Google, connecting and disconnecting it | Implemented, optional |
-| Two-factor authentication with an authenticator app and recovery codes | Implemented, optional |
+| Two-factor authentication with an authenticator app and recovery codes | Implemented; required for administrators, organisation owners and the rights of Managers |
 | My account page: view details, change name and surname | Implemented |
 | Deleting an account, restoring it for 30 days, and taking over its organisations | Implemented |
 | Organisations: browse, search, create, edit, delete, join, leave, transfer ownership | Implemented |
@@ -70,6 +70,9 @@ API starts. Sign in with one of the [test accounts](docs/testing.md#test-account
 - If a start fails, `docker compose logs migrate` shows whether a migration was the reason.
 - Registration, password reset and turning on two-factor authentication need a real SMTP account in `.env`. The rest
   works without it.
+- Administrators and owners of organisations [must use two-factor
+  authentication](docs/authentication.md#required-two-factor-authentication). For `seed-admin` and `seed-owner`, set
+  [`Seed__MfaKey`](docs/testing.md#test-accounts) before the first start.
 - "Continue with Google" appears only after you [set it up](#optional-sign-in-with-google).
 - **Port already in use?** Set another `APP_PORT` or `MYSQL_PORT` in `.env`.
 
@@ -237,12 +240,12 @@ In environment variables, replace `:` with `__`, for example `Jwt__Key`.
 | `Smtp:Host`, `Smtp:Port`, `Smtp:Username`, `Smtp:Password` | For registration, password reset, turning on MFA and connecting Google | Read when an email is sent |
 | `Smtp:From`, `Smtp:EnableSsl` | No | Default to the username and `true` |
 | `App:PublicUrl` | For links in emails | Address of the frontend, such as `https://your-domain`. Without it, emails about [deleted accounts](docs/account-deletion.md#emails) have no links |
-| `AccountMaintenance:Enabled` | No | `true` (default) or `false`; the API refuses to start with anything else. With `false`, deleted accounts and old audit entries are [not removed](docs/account-deletion.md#the-background-job) |
+| `AccountMaintenance:Enabled` | No | `true` (default) or `false`; the API refuses to start with anything else. With `false`, no reminders are sent, and deleted accounts and old audit entries are [not removed](docs/account-deletion.md#the-background-job) |
 | `Cors:AllowedOrigins:0`, `:1`, ... | In production | Defaults to `http://localhost:5173` |
 | `Uploads:Path` | No | Defaults to `uploads/` in the API folder |
 | `ForwardedHeaders:KnownProxies:0`, `ForwardedHeaders:KnownNetworks:0` | Behind a proxy | Only listed proxies are trusted for client IP addresses |
 | `Seed:Enabled`, `Seed:Password` | No | Create test accounts; work only in `Development` |
-| `Seed:MfaKey` | No | Turns two-factor authentication on for `seed-manager`. See [test accounts](docs/testing.md#test-accounts) |
+| `Seed:MfaKey` | No | Turns two-factor authentication on for `seed-admin`, `seed-owner` and `seed-manager`. Without it, the first two can only open the setup. See [test accounts](docs/testing.md#test-accounts) |
 | `VITE_API_BASE_URL` (frontend) | No | Set at build time when the API is on another origin |
 
 ## Optional: MySQL replication
@@ -278,18 +281,21 @@ All routes start with `/api`. Swagger documents the request and response bodies.
 | `GET /Auth/me` | Public; empty values when signed out |
 | `GET /Auth/google`, `/Auth/google/callback`, `/Auth/google/result`, `POST /Auth/google/start`, `/Auth/google/register`, `/Auth/google/link` | Public |
 | `GET`, `PUT /Account` | Signed in; own account only |
-| `GET /Account/mfa`, `POST /Account/mfa/setup/email-code`, `/Account/mfa/setup`, `/Account/mfa/confirm`, `/Account/mfa/replace`, `/Account/mfa/recovery-codes`, `/Account/mfa/disable` | Signed in; own account only. Admin cannot turn MFA off |
+| `GET /Account/mfa`, `POST /Account/mfa/setup/email-code`, `/Account/mfa/setup`, `/Account/mfa/confirm`, `/Account/mfa/replace`, `/Account/mfa/recovery-codes`, `/Account/mfa/disable` | Signed in; own account only. Administrators, owners and Managers cannot turn MFA off |
 | `POST /Account/google/connect/start`, `/Account/google/connect/email-code`, `/Account/google/connect`, `/Account/google/disconnect/email-code`, `/Account/google/disconnect`, `/Account/google/confirm` | Signed in; own account only. Google cannot be disconnected from an account without a password |
 | `GET`, `POST /Account/deletion`, `POST /Account/deletion/email-code` | Signed in; own account only. Not the last administrator |
 | `GET`, `POST /Auth/restore` | Right after logging in to a deleted account |
 | `GET /Organisation/offers`, `POST /Organisation/offers/{id}/accept`, `/Organisation/offers/{id}/decline` | Signed in; own offers only |
 | `GET /Organisation`, `/Organisation/top`, `/Organisation/{id}` | Public; private organisations are visible to members only |
 | `GET /Organisation/joined`, `POST /Organisation/{id}/join`, `DELETE /Organisation/{id}/leave` | Signed in |
-| `GET /Organisation/owned`, `POST /Organisation`, `POST /Organisation/logo` | Signed in; a user can own up to 2 organisations when creating one, and upload 10 logos per hour |
-| `DELETE /Organisation/{id}`, `POST /Organisation/{id}/promote/{memberId}` | That organisation's owner, or Admin |
+| `GET /Organisation/owned`, `POST /Organisation`, `POST /Organisation/logo` | Signed in; creating needs MFA, and a user can own up to 2 organisations then. 10 logos per hour |
+| `DELETE /Organisation/{id}`, `POST /Organisation/{id}/promote/{memberId}` | That organisation's owner, or Admin. A new owner needs MFA |
 | `PUT /Organisation/{id}`, `DELETE /Organisation/{id}/members/{memberId}` | That organisation's owner, or Admin; [partly its managers](docs/organisations.md#who-can-do-what) |
 | `GET /Organisation/{id}/assignable-roles`, `PUT /Organisation/{id}/members/{memberId}/role` | That organisation's owner; 30 changes per hour |
 | `GET /AuditLog`, `/AuditLog/entity/{entityName}/{entityId}`, `/Admin/accounts-without-mfa` | Admin |
+
+Administrators and owners without MFA get 403 from every route except those for [signing in, the setup and deleting the
+account](docs/authentication.md#required-two-factor-authentication).
 
 The JWT is stored in an `HttpOnly`, `Secure`, `SameSite=Strict` cookie. Requests are limited
 per IP address: 10 per minute for most authentication routes and 100 for the rest.

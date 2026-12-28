@@ -27,6 +27,60 @@ describe('AuthModal', () => {
     expect({ ...localStorage }).toEqual({ username: 'ana', role: 'Admin' });
   });
 
+  const restoreInfo = { data: { username: 'ana', deletionDate: '2027-01-26T12:00:00Z' } };
+
+  it('restores a deleted account only after the user confirms it', async () => {
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValueOnce({ data: { restoreRequired: true, username: '', role: '' } });
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url) => (url === '/api/Auth/restore' ? restoreInfo : { data: { isEnabled: false } }));
+    const onAuthSuccess = renderModal('login');
+    await userEvent.type(screen.getByLabelText('Username'), 'ana');
+    await userEvent.type(screen.getByLabelText('Password'), 'password1');
+    await submit('Log in');
+
+    expect(await screen.findByText('Jan 26, 2027')).toBeInTheDocument();
+    expect(onAuthSuccess).not.toHaveBeenCalled();
+    expect({ ...localStorage }).toEqual({});
+    expect(post).toHaveBeenCalledTimes(1);
+
+    post.mockResolvedValueOnce({ data: { username: 'ana', role: 'User' } });
+    await submit('Restore account');
+    await waitFor(() => expect(onAuthSuccess).toHaveBeenCalled());
+    expect(post).toHaveBeenLastCalledWith('/api/Auth/restore');
+    expect({ ...localStorage }).toEqual({ username: 'ana', role: 'User' });
+  });
+
+  it('returns to the form when the user keeps the account deleted or waits too long', async () => {
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: { restoreRequired: true } });
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url) => (url === '/api/Auth/restore' ? restoreInfo : { data: { isEnabled: false } }));
+    renderModal('login');
+    const logIn = async () => {
+      await userEvent.clear(screen.getByLabelText('Username'));
+      await userEvent.type(screen.getByLabelText('Username'), 'ana');
+      await userEvent.type(screen.getByLabelText('Password'), 'password1');
+      await submit('Log in');
+      await screen.findByText('Jan 26, 2027');
+    };
+    await logIn();
+    await submit('Keep it deleted');
+    expect(screen.getByLabelText('Password')).toHaveValue('');
+
+    await logIn();
+    post.mockRejectedValueOnce(apiError(401, { message: 'This confirmation has expired.' }));
+    await submit('Restore account');
+    expect(await screen.findByText('This confirmation has expired.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Password')).toBeInTheDocument();
+  });
+
+  it('offers to restore a deleted account after the second step', async () => {
+    const { post, onAuthSuccess } = await openSecondStep();
+    vi.spyOn(apiClient, 'get').mockResolvedValue(restoreInfo);
+    post.mockResolvedValueOnce({ data: { restoreRequired: true, username: '', role: '' } });
+    await userEvent.type(screen.getByLabelText('Authenticator code'), '123456');
+    await submit('Continue');
+    expect(await screen.findByRole('button', { name: 'Restore account' })).toBeInTheDocument();
+    expect(onAuthSuccess).not.toHaveBeenCalled();
+  });
+
   const openSecondStep = async () => {
     const post = vi.spyOn(apiClient, 'post').mockResolvedValueOnce({ data: { mfaRequired: true, username: '', role: '' } });
     const onAuthSuccess = renderModal('login');
@@ -123,7 +177,7 @@ describe('AuthModal', () => {
 
     await navigator.clipboard.writeText(' 012 345\n');
     await paste();
-    expect(input).toHaveValue('012345');
+    await waitFor(() => expect(input).toHaveValue('012345'));
     expect(screen.queryByText('Copy the 6-digit code from the email first.')).not.toBeInTheDocument();
 
     vi.spyOn(navigator.clipboard, 'readText').mockRejectedValue(new Error('denied'));

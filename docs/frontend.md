@@ -9,8 +9,8 @@ passes `theme` and `openAuth` to pages through the router's outlet context.
 
 | Route | Access |
 | --- | --- |
-| `/`, `/organisations`, `/organisations/:id`, `/auth/google` | Everyone |
-| `/my-organisations`, `/joined-organisations`, `/payments`, `/account`, `/account/mfa`, `/account/google` | Signed in |
+| `/`, `/organisations`, `/organisations/:id`, `/auth/google`, `/account/deleted` | Everyone |
+| `/my-organisations`, `/joined-organisations`, `/payments`, `/account`, `/account/mfa`, `/account/google`, `/account/delete` | Signed in |
 | `/admin`, `/admin/mfa` | Admin |
 
 `/organisations/:id/workspace` is an old address that redirects to `/organisations/:id`.
@@ -20,6 +20,9 @@ them together. They only improve the interface: the API enforces permissions.
 
 `/auth/google` is where users land after Google. It asks the API what to do next: see
 [Authentication](authentication.md#sign-in-with-google).
+
+`/account/deleted` is public, because [deleting the account](account-deletion.md) signs the user out. `/account/delete` keeps the chosen
+members in `sessionStorage` while the user confirms with Google.
 
 `/payments` is a placeholder, because payments are not implemented yet.
 

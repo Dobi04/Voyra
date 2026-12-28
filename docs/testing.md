@@ -47,7 +47,8 @@ The organisations cover the main cases: **Seed Free Tours** (public, free), **Se
   changing the key does nothing. That account has no recovery codes until you create them.
 - It adds missing records and never resets existing ones. A member you removed does not come back. After changing `Seed:Password`, delete the seed
   organisations and accounts to create them again.
-- Never point a development configuration at a production database.
+- Never point a development configuration at a production database. The API also deletes due accounts and audit entries older
+  than 12 months, in every environment.
 
 The other accounts start without two-factor authentication. Turning it on needs a code from an email, but their addresses do
 not exist. To try it locally, run a mail catcher such as [Mailpit](https://mailpit.axllent.org) and point the `Smtp`
@@ -67,7 +68,7 @@ npm --prefix frontend test
 | Suite | Covers |
 | --- | --- |
 | `backend/tests/.../Unit` | Business rules, permissions, tokens, hashing, logo checks |
-| `backend/tests/.../Integration` | The real HTTP API with MySQL: cookies, authorization, queries, audit log, limits, organisation roles, two-factor authentication, Google sign-in, seeding, the role and Google migrations |
+| `backend/tests/.../Integration` | The real HTTP API with MySQL: cookies, authorization, queries, audit log, limits, organisation roles, two-factor authentication, Google sign-in, seeding, deleting and restoring accounts, taking over organisations, simultaneous requests, permanent deletion, the role, Google and deletion migrations |
 | `frontend/src/**/*.test.ts(x)` | Hooks, API client, route guards, forms and main pages |
 
 ### Integration tests
@@ -84,6 +85,10 @@ connection string is ignored. The MySQL user must be allowed to create and drop 
 interrupted run can leave its database behind, which is safe to delete.
 
 Emails are captured in memory and never sent.
+
+The API uses `TestClock` in place of the real clock. A test stops it with `api.Clock.StoppedAt` and moves it by days. The
+[maintenance job](account-deletion.md#the-background-job) does not run by itself in tests: they start it with `RunOnceAsync`. Classes that do
+this have their own database (`IClassFixture<ApiFactory>`), so they cannot delete accounts of other tests.
 
 Tests never call Google. `FakeGoogle` replaces the HTTP connection to it and signs tokens with its own key, so the real
 validation runs. It is part of the test project, and no setting of the API can switch to another provider.

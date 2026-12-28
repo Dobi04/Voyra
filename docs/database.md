@@ -14,15 +14,20 @@ Code: `AppDbContext`, `Persistence/Configurations`, `Migrations`, `docker/`.
 | `UserPasswordAttempt` | Wrong passwords when connecting Google to an account | Yes |
 | `UsedGoogleTicket` | Used single-use cookies of the Google sign-in, until they expire | Yes |
 | `Organisation`, `OrganisationMember` | Organisations and membership | Yes |
+| `OwnershipOffer` | Offers to take over the organisations of deleted accounts | Yes |
 | `AuditLog` | History of changes and sign-ins | Yes |
 | `Notification` | Messages to members | Only counts unread ones |
 | `Event` | Excursions of an organisation | Not yet |
 
-Deleting a user is blocked while they own an organisation or event. Deleting an organisation also
+Deleting a user is blocked while they own an organisation or event. [Permanent deletion](account-deletion.md#what-is-deleted)
+deletes or reassigns those first. Deleting an organisation also
 deletes its members, events and notifications.
 
 `User.PasswordHash` is empty for accounts created with Google. `CK_User_HasSignInMethod` refuses a user with neither a
 password nor a Google ID.
+
+`User.DeactivatedAt` and `User.DeletionDueAt` are set while a deleted account can still be restored. `CK_User_DeactivatedWithDueDate`
+refuses one without the other.
 
 ## Enums
 
@@ -62,6 +67,16 @@ SELECT `Id`, `Username`, `Email` FROM `User` WHERE `PasswordHash` IS NULL;
 ```
 
 A successful rollback disconnects Google from all accounts.
+
+Rolling back `AddAccountDeletion` stops in the same way, with `CK_Rollback_stopped_deleted_accounts_exist`, while a deleted account
+waits. The previous version does not know about them, so they would work again and never be deleted. Wait until the job has
+deleted them, or decide about each one. Find them with:
+
+```sql
+SELECT `Id`, `DeactivatedAt`, `DeletionDueAt` FROM `User` WHERE `DeactivatedAt` IS NOT NULL;
+```
+
+A successful rollback deletes the history of offers. That version also cannot show the new actions in the audit log by name.
 
 ## Local Docker setup
 

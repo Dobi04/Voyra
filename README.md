@@ -16,6 +16,7 @@ The code uses the project's original name, `ExcursionSaaS`, for namespaces and p
 | Sign-in and registration with Google, connecting and disconnecting it | Implemented, optional |
 | Two-factor authentication with an authenticator app and recovery codes | Implemented, optional |
 | My account page: view details, change name and surname | Implemented |
+| Deleting an account, restoring it for 30 days, and taking over its organisations | Implemented |
 | Organisations: browse, search, create, edit, delete, join, leave, transfer ownership | Implemented |
 | Roles in organisations: Manager, Organiser, Guide and Driver, assigned by the owner | Implemented; only Manager has additional rights so far |
 | Top organisations by popularity or distance | Implemented |
@@ -235,6 +236,8 @@ In environment variables, replace `:` with `__`, for example `Jwt__Key`.
 | `Google:ClientId`, `Google:ClientSecret`, `Google:RedirectUri` | For Google sign-in | All or none; the API refuses to start with only some of them. See [Sign-in with Google](#optional-sign-in-with-google) |
 | `Smtp:Host`, `Smtp:Port`, `Smtp:Username`, `Smtp:Password` | For registration, password reset, turning on MFA and connecting Google | Read when an email is sent |
 | `Smtp:From`, `Smtp:EnableSsl` | No | Default to the username and `true` |
+| `App:PublicUrl` | For links in emails | Address of the frontend, such as `https://your-domain`. Without it, emails about [deleted accounts](docs/account-deletion.md#emails) have no links |
+| `AccountMaintenance:Enabled` | No | `true` (default) or `false`; the API refuses to start with anything else. With `false`, deleted accounts and old audit entries are [not removed](docs/account-deletion.md#the-background-job) |
 | `Cors:AllowedOrigins:0`, `:1`, ... | In production | Defaults to `http://localhost:5173` |
 | `Uploads:Path` | No | Defaults to `uploads/` in the API folder |
 | `ForwardedHeaders:KnownProxies:0`, `ForwardedHeaders:KnownNetworks:0` | Behind a proxy | Only listed proxies are trusted for client IP addresses |
@@ -277,6 +280,9 @@ All routes start with `/api`. Swagger documents the request and response bodies.
 | `GET`, `PUT /Account` | Signed in; own account only |
 | `GET /Account/mfa`, `POST /Account/mfa/setup/email-code`, `/Account/mfa/setup`, `/Account/mfa/confirm`, `/Account/mfa/replace`, `/Account/mfa/recovery-codes`, `/Account/mfa/disable` | Signed in; own account only. Admin cannot turn MFA off |
 | `POST /Account/google/connect/start`, `/Account/google/connect/email-code`, `/Account/google/connect`, `/Account/google/disconnect/email-code`, `/Account/google/disconnect`, `/Account/google/confirm` | Signed in; own account only. Google cannot be disconnected from an account without a password |
+| `GET`, `POST /Account/deletion`, `POST /Account/deletion/email-code` | Signed in; own account only. Not the last administrator |
+| `GET`, `POST /Auth/restore` | Right after logging in to a deleted account |
+| `GET /Organisation/offers`, `POST /Organisation/offers/{id}/accept`, `/Organisation/offers/{id}/decline` | Signed in; own offers only |
 | `GET /Organisation`, `/Organisation/top`, `/Organisation/{id}` | Public; private organisations are visible to members only |
 | `GET /Organisation/joined`, `POST /Organisation/{id}/join`, `DELETE /Organisation/{id}/leave` | Signed in |
 | `GET /Organisation/owned`, `POST /Organisation`, `POST /Organisation/logo` | Signed in; a user can own up to 2 organisations when creating one, and upload 10 logos per hour |
